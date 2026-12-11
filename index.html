@@ -1,0 +1,2044 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f6f6f3">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<meta name="description" content="ASH Note — 애플펜슬·S펜 필기, PDF 주석, 폴더 정리를 한 파일로">
+<title>ASH Note</title>
+<meta name="claude:search" content="애플펜슬·S펜용 손글씨 메모 앱. 펜·연필·형광펜·붓펜으로 필기하고, 글자 입력, 이미지와 PDF 위 필기, 폴더별 노트 정리와 보기 모드 레이저 포인터를 지원합니다. 굿노트와 비슷한 노트 필기 도구입니다.">
+<meta name="apple-mobile-web-app-title" content="ASH Note">
+<meta name="application-name" content="ASH Note">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root{
+    --bar:#f6f6f3; --line:#e1e1dc; --ink:#2b2b2b; --muted:#8a8a85;
+    --accent:#2f6fed; --accent-bg:#e4ecfd;
+  }
+  *{box-sizing:border-box}
+  html,body{
+    margin:0;height:100%;overflow:hidden;overscroll-behavior:none;
+    background:#d9d9d4;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  #app{display:flex;flex-direction:column;height:100%;height:100dvh}
+  #toolbar{
+    display:flex;align-items:center;gap:2px;flex-wrap:nowrap;
+    padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));
+    padding-top:calc(6px + env(safe-area-inset-top));
+    background:var(--bar);border-bottom:1px solid var(--line);
+    overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-x;
+    scrollbar-width:none;flex:0 0 auto;
+  }
+  #toolbar::-webkit-scrollbar{display:none}
+  .group{display:flex;align-items:center;gap:3px;padding:0 8px;border-right:1px solid var(--line);flex:0 0 auto}
+  .group:last-child{border-right:none}
+  .spacer{flex:1 1 auto;min-width:4px}
+  button{font:inherit;color:inherit;cursor:pointer}
+  .tb{
+    width:50px;height:50px;border:none;border-radius:12px;background:transparent;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;
+    transition:background .12s,color .12s;
+  }
+  .tb svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tb span{font-size:10.5px;line-height:1;color:var(--muted);white-space:nowrap}
+  .tb.active{background:var(--accent-bg);color:var(--accent)}
+  .tb.active span{color:var(--accent)}
+  .tb:disabled{opacity:.3;cursor:default}
+  .tb:not(:disabled):active{background:#e7e7e2}
+  .tb.active:active{background:var(--accent-bg)}
+  .swatches{display:flex;gap:5px;align-items:center}
+  .swatch{
+    width:28px;height:28px;border-radius:50%;border:none;padding:0;flex:0 0 auto;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.15);position:relative;
+  }
+  .swatch.active{box-shadow:0 0 0 2px var(--bar),0 0 0 4px var(--accent)}
+  .swatch.custom{
+    background:conic-gradient(#f03e3e,#f59f00,#ffd43b,#40c057,#228be6,#7950f2,#e64980,#f03e3e);
+    overflow:hidden;
+  }
+  .swatch.custom i{position:absolute;inset:7px;border-radius:50%;background:var(--c,#fff);box-shadow:0 0 0 1.5px #fff}
+  .swatch.custom input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:none;padding:0}
+  .swatches.disabled{opacity:.25;pointer-events:none}
+  .size{display:flex;align-items:center;gap:8px}
+  .size-preview{width:42px;height:42px;display:grid;place-items:center;flex:0 0 auto}
+  .size-preview i{display:block;border-radius:50%;background:#222;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+  .size-val{width:24px;font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+  input[type=range]{width:120px;accent-color:var(--accent);height:30px}
+  #stage{position:relative;flex:1 1 auto;overflow:hidden;touch-action:none;cursor:crosshair;background:#fff}
+  #stage canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+  .menu{
+    position:fixed;z-index:20;min-width:230px;background:#fff;border-radius:14px;padding:6px;
+    box-shadow:0 10px 30px rgba(0,0,0,.18),0 0 0 1px rgba(0,0,0,.06);display:none;
+  }
+  .menu.open{display:block}
+  .menu button{
+    display:flex;align-items:center;gap:10px;width:100%;min-height:44px;border:none;background:none;
+    border-radius:9px;padding:0 12px;text-align:left;font-size:15px;
+  }
+  .menu button:active,.menu button.active{background:var(--accent-bg);color:var(--accent)}
+  .menu svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+  .menu hr{border:none;border-top:1px solid #eee;margin:5px 6px}
+  .menu .note{font-size:12px;color:var(--muted);padding:6px 12px 4px;line-height:1.5}
+  .paper-ico{width:22px;height:22px;border-radius:4px;flex:0 0 auto;box-shadow:inset 0 0 0 1px #ccc;background:#fff}
+  #toast{
+    position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translate(-50%,20px);
+    background:rgba(30,30,30,.92);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;
+    opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:30;max-width:90vw;text-align:center;
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  #penOnlyBtn .slash{display:none}
+  #penOnlyBtn.active .slash{display:inline}
+  .menu button.danger{color:#d6336c}
+  .menu button.danger:active{background:#fde8ef;color:#d6336c}
+
+  /* 보기 / 편집 모드 */
+  .mode-seg{display:flex;background:#e9e9e4;border-radius:11px;padding:3px;gap:2px;margin:0 4px;flex:0 0 auto}
+  .mode-seg button{
+    height:40px;border:none;background:none;border-radius:8px;padding:0 11px;font-size:14px;color:#55554f;
+    display:flex;align-items:center;gap:5px;white-space:nowrap;
+  }
+  .mode-seg svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .mode-seg button.on{background:#fff;color:var(--accent);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+  body.view-mode .edit-only{display:none!important}
+  body:not(.view-mode) .view-only{display:none!important}
+  body.view-mode #stage{cursor:default}
+  body.view-mode.laser-on #stage{cursor:crosshair}
+  body.view-mode.ui-hidden #toolbar{display:none}
+  #viewFab{
+    position:absolute;z-index:4;right:calc(14px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));
+    width:46px;height:46px;border-radius:50%;border:none;background:rgba(255,255,255,.92);
+    box-shadow:0 2px 12px rgba(0,0,0,.2);display:none;place-items:center;color:#333;
+  }
+  #viewFab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+  body.view-mode.ui-hidden #viewFab{display:grid}
+  body.view-mode #toolbar{background:#fbfbf9}
+  .tb.laser.active{color:#e03131;background:#fde8e8}
+  .tb.laser.active span{color:#e03131}
+
+  /* 로고 */
+  .brand{display:flex;align-items:center;gap:8px;height:50px;padding:0 10px 0 4px;border:none;background:none;border-radius:12px;flex:0 0 auto}
+  .brand:active{background:#e7e7e2}
+  .brand img{width:34px;height:34px;display:block;border-radius:9px;box-shadow:0 1px 3px rgba(28,59,156,.3)}
+  .wordmark{font-size:17px;letter-spacing:-.3px;white-space:nowrap;color:#2b2b2b}
+  .wordmark b{color:#1c3b9c;font-weight:800}
+  @media (max-width:900px){ .brand .wordmark{display:none} }
+  .lib-brand{display:flex;align-items:center;gap:10px}
+  .lib-brand img{width:40px;height:40px;border-radius:10px;box-shadow:0 1px 3px rgba(28,59,156,.3)}
+  .lib-brand h2{line-height:1.15}
+  .lib-brand small{display:block;font-size:12.5px;color:var(--muted);font-weight:400}
+  #splash{
+    position:fixed;inset:0;z-index:100;background:#f6f6f3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+    transition:opacity .35s ease;
+  }
+  #splash img{width:112px;height:112px;border-radius:26px;box-shadow:0 10px 30px rgba(28,59,156,.3)}
+  #splash .wordmark{font-size:30px}
+  #splash.hide{opacity:0;pointer-events:none}
+  /* 글자 입력 */
+  .text-editor{
+    position:absolute;z-index:6;margin:0;padding:0;border:none;background:transparent;resize:none;overflow:hidden;
+    outline:1.5px dashed var(--accent);outline-offset:3px;border-radius:2px;white-space:pre;
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+    line-height:1.3;caret-color:var(--accent);-webkit-user-select:text;user-select:text;touch-action:manipulation;
+  }
+  /* 이미지·글자 이동 상자 */
+  #placer{position:absolute;z-index:7;display:none;touch-action:none;cursor:move;outline:2px solid var(--accent);outline-offset:1px}
+  #placer.open{display:block}
+  #placer img{width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none}
+  #placer .handle{
+    position:absolute;right:-14px;bottom:-14px;width:28px;height:28px;border-radius:50%;
+    background:#fff;border:2.5px solid var(--accent);cursor:nwse-resize;box-shadow:0 1px 4px rgba(0,0,0,.25);
+  }
+  #placer .handle::after{content:"";position:absolute;inset:-10px}
+  .placer-bar{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:6px;white-space:nowrap;cursor:default}
+  .placer-bar button{height:42px;padding:0 16px;border:none;border-radius:21px;font-size:15px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.2)}
+  .placer-bar .pb-ok{background:var(--accent);color:#fff}
+  .placer-bar .pb-danger{color:#e03131}
+  /* PDF 쪽 넘김 */
+  #pdfNav{
+    position:absolute;z-index:4;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);
+    display:none;align-items:center;gap:4px;background:rgba(255,255,255,.95);border-radius:24px;padding:4px;
+    box-shadow:0 2px 12px rgba(0,0,0,.18);font-size:14px;font-variant-numeric:tabular-nums;
+  }
+  #pdfNav.show{display:flex}
+  #pdfNav button{width:40px;height:40px;border:none;background:none;border-radius:50%;display:grid;place-items:center}
+  #pdfNav button:active{background:var(--accent-bg)}
+  #pdfNav button:disabled{opacity:.25}
+  #pdfNav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #pdfNav span{min-width:64px;text-align:center}
+  #stage.drop{box-shadow:inset 0 0 0 4px var(--accent)}
+  .size.off{opacity:.3;pointer-events:none}
+
+  /* 노트 제목 */
+  .title-btn{
+    height:50px;max-width:180px;min-width:90px;border:none;background:transparent;border-radius:12px;
+    display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 10px;text-align:left;
+  }
+  .title-btn:active{background:#e7e7e2}
+  .title-btn b{font-size:14px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .title-btn small{font-size:11px;color:var(--muted);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+
+  /* 보관함 패널 */
+  .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:15;opacity:0;pointer-events:none;transition:opacity .2s}
+  .backdrop.open{opacity:1;pointer-events:auto}
+  #library{
+    position:fixed;left:0;top:0;bottom:0;width:min(380px,90vw);z-index:16;background:#fbfbf9;
+    box-shadow:4px 0 24px rgba(0,0,0,.15);transform:translateX(-105%);transition:transform .22s ease;
+    display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);
+  }
+  #library.open{transform:none}
+  .lib-head{display:flex;align-items:center;justify-content:space-between;padding:12px 10px 6px 18px}
+  .lib-head h2{margin:0;font-size:19px}
+  .icon-btn{width:44px;height:44px;border:none;background:none;border-radius:10px;display:grid;place-items:center}
+  .icon-btn:active{background:#ececE7}
+  .icon-btn svg,.lib-actions svg,.item svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:2px 14px 8px;font-size:14px;color:var(--muted)}
+  .crumbs button{border:none;background:none;padding:6px 6px;border-radius:7px;font-size:14px;color:var(--accent)}
+  .crumbs button.here{color:var(--ink);font-weight:600}
+  .crumbs button:active{background:var(--accent-bg)}
+  .lib-actions{display:flex;gap:8px;padding:0 14px 10px}
+  .lib-actions button{
+    flex:1;height:44px;border:1px solid var(--line);background:#fff;border-radius:11px;font-size:14px;
+    display:flex;align-items:center;justify-content:center;gap:6px;
+  }
+  .lib-actions button:active{background:var(--accent-bg)}
+  #libList{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 8px calc(12px + env(safe-area-inset-bottom))}
+  .item{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;cursor:pointer;min-height:58px}
+  .item:active{background:#efefea}
+  .item.current{background:var(--accent-bg)}
+  .item .ico{width:64px;height:48px;flex:0 0 auto;border-radius:7px;display:grid;place-items:center;background:#fff;box-shadow:inset 0 0 0 1px #e0e0da;overflow:hidden}
+  .item .ico img{width:100%;height:100%;object-fit:cover;display:block}
+  .item .ico.folder{background:#fff4d6;box-shadow:none;color:#e0a100}
+  .item .ico.folder svg{width:30px;height:30px}
+  .item .txt{flex:1;min-width:0}
+  .item .txt b{display:block;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item .txt small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+  .item .more{width:40px;height:40px;border:none;background:none;border-radius:10px;color:var(--muted);flex:0 0 auto;display:grid;place-items:center}
+  .item .more:active{background:#e2e2dc}
+  .empty{color:var(--muted);text-align:center;padding:40px 10px;font-size:14px;line-height:1.6}
+
+  /* 대화상자 */
+  .modal-wrap{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.3);display:none;align-items:center;justify-content:center;padding:20px}
+  .modal-wrap.open{display:flex}
+  .modal{background:#fff;border-radius:16px;width:min(400px,100%);padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.25);max-height:80vh;display:flex;flex-direction:column}
+  .modal h3{margin:0 0 8px;font-size:17px}
+  .modal p{margin:0 0 12px;font-size:14px;color:#555;line-height:1.55;white-space:pre-line}
+  .modal input[type=text]{
+    width:100%;height:46px;border:1px solid #ccc;border-radius:10px;padding:0 12px;font-size:16px;margin-bottom:14px;
+    -webkit-user-select:text;user-select:text;outline:none;
+  }
+  .modal input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+  .modal .mbody{overflow-y:auto;margin:0 -6px 12px}
+  .modal .mbody button{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;border:none;background:none;border-radius:9px;padding:0 10px;font-size:15px;text-align:left}
+  .modal .mbody button:active,.modal .mbody button.sel{background:var(--accent-bg);color:var(--accent)}
+  .modal .mbody button:disabled{opacity:.35}
+  .modal .mbody svg{width:20px;height:20px;fill:none;stroke:#e0a100;stroke-width:1.8;stroke-linejoin:round;flex:0 0 auto}
+  .modal .btns{display:flex;gap:8px;justify-content:flex-end}
+  .modal .btns button{height:44px;padding:0 18px;border-radius:10px;border:none;font-size:15px;background:#efefea}
+  .modal .btns .ok{background:var(--accent);color:#fff}
+  .modal .btns .ok.danger{background:#e03131}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <div class="group">
+      <button class="brand" id="brandBtn" title="ASH Note · 노트 보관함"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjM2Q3Y2ZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMWMzYjljIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9Im5pYiIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2U2ZWRmZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTE0IiBmaWxsPSJ1cmwoI2JnKSIvPjxwYXRoIGQ9Ik0xMDQgMzkyIEMgMTkwIDM2NiwgMzAwIDM3MiwgNDE0IDM0NCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZkNDNiIiBzdHJva2Utd2lkdGg9IjQ2IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjU2IDg0IEwzNzggMzc2IFEgMzgxIDM4NiAzNzAgMzg2IEgzMjIgUSAzMTQgMzg2IDMxMSAzNzggTDI5MCAzMjIgSDIyMiBMMjAxIDM3OCBRIDE5OCAzODYgMTkwIDM4NiBIMTQyIFEgMTMxIDM4NiAxMzQgMzc2IFogTTI1NiAxOTggTDIzNiAyNzAgSDI3NiBaIiBmaWxsPSJ1cmwoI25pYikiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjxwYXRoIGQ9Ik0yNTYgMTIwIFYgMTc2IiBzdHJva2U9IiMyNzU0ZDYiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMTg2IiByPSIxMyIgZmlsbD0iIzI3NTRkNiIvPjwvc3ZnPg==" alt="ASH Note"><span class="wordmark"><b>ASH</b> Note</span></button>
+      <button class="tb" id="libBtn" title="노트 보관함">
+        <svg viewBox="0 0 24 24"><path d="M3.5 6.5a2 2 0 012-2h4l2 2h7a2 2 0 012 2v9a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/></svg><span>보관함</span></button>
+      <button class="title-btn" id="titleBtn" title="이름 바꾸기"><b id="noteTitle">노트</b><small id="saveStatus">불러오는 중…</small></button>
+      <div class="mode-seg" role="group" aria-label="모드">
+        <button data-mode="view" title="보기 모드 (Ctrl+E): 필기 잠금, 넘겨 보기"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>보기</button>
+        <button data-mode="edit" title="편집 모드 (Ctrl+E): 필기·글자·이미지"><svg viewBox="0 0 24 24"><path d="M4 20l1.2-4.4L16 4.8l3.2 3.2L8.4 18.8z"/></svg>편집</button>
+      </div>
+      <button class="tb edit-only" id="saveBtn" title="저장 (Ctrl+S)">
+        <svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><rect x="8" y="13" width="8" height="5" rx="1"/></svg><span>저장</span></button>
+      <button class="tb edit-only" id="newBtn" title="새 노트">
+        <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M12.5 10.5v6M9.5 13.5h6"/></svg><span>새 노트</span></button>
+    </div>
+    <div class="group edit-only" id="tools">
+      <button class="tb" data-tool="pen" title="펜 (1)">
+        <svg viewBox="0 0 24 24"><path d="M12 2.8l4.2 7.4L12 21.2 7.8 10.2z"/><circle cx="12" cy="11" r="1.4"/><path d="M12 12.4v8.8"/></svg><span>펜</span></button>
+      <button class="tb" data-tool="pencil" title="연필 (2)">
+        <svg viewBox="0 0 24 24"><path d="M4 20l1.2-4.4L16 4.8l3.2 3.2L8.4 18.8z"/><path d="M14 6.8l3.2 3.2"/><path d="M5.2 15.6l3.2 3.2"/></svg><span>연필</span></button>
+      <button class="tb" data-tool="marker" title="마커 (3)">
+        <svg viewBox="0 0 24 24"><path d="M14.5 4.5l5 5-8 8-5-5z"/><path d="M6.5 12.5l-2 6.5 6.5-2"/></svg><span>마커</span></button>
+      <button class="tb" data-tool="highlighter" title="형광펜 (4)">
+        <svg viewBox="0 0 24 24"><path d="M4 21h16" stroke-width="4" opacity=".35"/><path d="M15.5 3.5l4 4-8 8H7.5v-4z"/><path d="M7.5 15.5L5 18"/></svg><span>형광펜</span></button>
+      <button class="tb" data-tool="brush" title="붓펜 (5)">
+        <svg viewBox="0 0 24 24"><path d="M20 3.5c-4 1.6-8 5.2-10.3 9.3l1.9 1.9C15.7 12.4 19.2 8.2 20.5 4z"/><path d="M9.6 13c-2.7-.3-4.3 1.6-4.4 3.8-.1 1.6-.8 2.6-2.2 3 3.4 1.2 7.7.5 8.5-3z"/></svg><span>붓펜</span></button>
+      <button class="tb" data-tool="text" title="글자 입력 (T)">
+        <svg viewBox="0 0 24 24"><path d="M5 6V4.5h14V6"/><path d="M12 4.5V20"/><path d="M9 20h6"/></svg><span>글자</span></button>
+      <button class="tb" data-tool="select" title="선택·이동 (V)">
+        <svg viewBox="0 0 24 24"><path d="M5 3.5l13 7.2-5.6 1.4L10 18z"/><path d="M12.4 12.1l4.6 6.4"/></svg><span>선택</span></button>
+      <button class="tb" data-tool="eraser" title="지우개 (E)">
+        <svg viewBox="0 0 24 24"><path d="M9 20h11"/><path d="M4.4 14.6l9.2-9.2a1.6 1.6 0 012.2 0l3.8 3.8a1.6 1.6 0 010 2.2L12 19H8.8z"/><path d="M9.5 9.5l6 6"/></svg><span>지우개</span></button>
+    </div>
+
+    <div class="group edit-only">
+      <div class="swatches" id="swatches"></div>
+    </div>
+
+    <div class="group size edit-only">
+      <div class="size-preview"><i id="sizeDot"></i></div>
+      <input type="range" id="size" min="1" max="80" step="1" aria-label="굵기">
+      <div class="size-val" id="sizeVal"></div>
+    </div>
+
+    <div class="group edit-only">
+      <button class="tb" id="undoBtn" title="실행 취소 (Ctrl+Z)">
+        <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg><span>취소</span></button>
+      <button class="tb" id="redoBtn" title="다시 실행 (Ctrl+Shift+Z)">
+        <svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/></svg><span>다시</span></button>
+      <button class="tb" id="clearBtn" title="전체 지우기">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg><span>전체삭제</span></button>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="group">
+      <button class="tb view-only laser" id="laserBtn" title="레이저 포인터: 펜이나 마우스로 끌면 잠깐 보였다 사라지는 빨간 선">
+        <svg viewBox="0 0 24 24"><circle cx="17.5" cy="6.5" r="2.5" fill="currentColor" stroke="none" opacity=".9"/><path d="M15.5 8.5L4 20"/><path d="M19.5 2.5l-1 1M21.5 6.5h-1.4M17.5 1.5v1.4" stroke-width="1.5"/></svg><span>레이저</span></button>
+      <button class="tb edit-only" id="penOnlyBtn" title="펜 전용 모드: 손가락·손바닥 입력 무시">
+        <svg viewBox="0 0 24 24"><path d="M8 13V6.5a1.5 1.5 0 013 0V11"/><path d="M11 11V4.5a1.5 1.5 0 013 0V11"/><path d="M14 11V6.5a1.5 1.5 0 013 0V14c0 3.9-2.5 7-6 7-2.7 0-4.3-1.3-5.7-3.8l-2-3.4a1.4 1.4 0 012.3-1.6L8 14"/><path class="slash" d="M3 3l18 18" stroke-width="2.2"/></svg><span>펜 전용</span></button>
+      <button class="tb edit-only" id="insertBtn" title="이미지·PDF 넣기">
+        <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="13" height="11" rx="1.5"/><circle cx="8" cy="8.5" r="1.3"/><path d="M16.5 12.5l-3.5-3.5-7.5 6.5"/><path d="M19.5 14v6M16.5 17h6"/></svg><span>넣기</span></button>
+      <button class="tb edit-only" id="paperBtn" title="종이 배경">
+        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/></svg><span>종이</span></button>
+      <button class="tb" id="moreBtn" title="내보내기 · 더보기">
+        <svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg><span>더보기</span></button>
+    </div>
+  </div>
+
+  <div id="stage">
+    <canvas id="bg"></canvas>
+    <canvas id="obj"></canvas>
+    <canvas id="ink"></canvas>
+    <canvas id="live"></canvas>
+    <div id="placer">
+      <img id="placerImg" alt="">
+      <div class="handle" title="크기 조절"></div>
+      <div class="placer-bar">
+        <button data-act="delete" class="pb-danger">삭제</button>
+        <button data-act="cancel">취소</button>
+        <button data-act="ok" class="pb-ok">확인</button>
+      </div>
+    </div>
+    <button id="viewFab" title="도구 막대 보이기"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div id="pdfNav">
+      <button id="pdfPrev" title="이전 쪽"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span id="pdfPage"></span>
+      <button id="pdfNext" title="다음 쪽"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<div id="splash"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjM2Q3Y2ZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMWMzYjljIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9Im5pYiIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2U2ZWRmZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTE0IiBmaWxsPSJ1cmwoI2JnKSIvPjxwYXRoIGQ9Ik0xMDQgMzkyIEMgMTkwIDM2NiwgMzAwIDM3MiwgNDE0IDM0NCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZkNDNiIiBzdHJva2Utd2lkdGg9IjQ2IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjU2IDg0IEwzNzggMzc2IFEgMzgxIDM4NiAzNzAgMzg2IEgzMjIgUSAzMTQgMzg2IDMxMSAzNzggTDI5MCAzMjIgSDIyMiBMMjAxIDM3OCBRIDE5OCAzODYgMTkwIDM4NiBIMTQyIFEgMTMxIDM4NiAxMzQgMzc2IFogTTI1NiAxOTggTDIzNiAyNzAgSDI3NiBaIiBmaWxsPSJ1cmwoI25pYikiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjxwYXRoIGQ9Ik0yNTYgMTIwIFYgMTc2IiBzdHJva2U9IiMyNzU0ZDYiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMTg2IiByPSIxMyIgZmlsbD0iIzI3NTRkNiIvPjwvc3ZnPg==" alt=""><div class="wordmark"><b>ASH</b> Note</div></div>
+
+<div class="menu" id="paperMenu">
+  <button data-bg="blank"><i class="paper-ico"></i>무지</button>
+  <button data-bg="grid"><i class="paper-ico" style="background:#fff linear-gradient(#cfd8e3 1px,transparent 1px) 0 0/6px 6px,linear-gradient(90deg,#cfd8e3 1px,transparent 1px) 0 0/6px 6px"></i>모눈</button>
+  <button data-bg="lined"><i class="paper-ico" style="background:#fff linear-gradient(transparent 5px,#cfd8e3 5px) 0 0/100% 6px"></i>줄노트</button>
+  <button data-bg="dot"><i class="paper-ico" style="background:#fff radial-gradient(#aab4c0 1px,transparent 1.2px) 0 0/6px 6px"></i>점 노트</button>
+  <button data-bg="board"><i class="paper-ico" style="background:#23362d"></i>칠판</button>
+</div>
+
+<div class="menu" id="insertMenu">
+  <button id="insImage"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-9 8.5"/></svg>이미지 넣기 (사진·그림)</button>
+  <button id="insPdf"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 13h6M9 16.5h6"/></svg>PDF 가져오기 (쪽마다 노트)</button>
+  <hr>
+  <div class="note">이미지는 지금 노트에 넣고 위치·크기를 정합니다. PDF는 새 폴더를 만들어 쪽마다 노트로 만들고, 그 위에 필기할 수 있어요. 파일을 화면에 끌어다 놓거나 붙여넣기(Ctrl+V)해도 됩니다.</div>
+</div>
+
+<div class="menu" id="moreMenu">
+  <button id="savePng"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-9 8.5"/></svg>이미지(PNG)로 내보내기</button>
+  <button id="sharePng"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5v9h14v-9h-1"/></svg>공유 · 사진 앱에 저장</button>
+  <button id="saveJson"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9.5 13l2 2 3.5-4"/></svg>노트 파일로 내보내기 (.json)</button>
+  <button id="openJson"><svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="M8 11l4 4 4-4"/><path d="M5 20h14"/></svg>노트 파일 가져오기</button>
+  <hr>
+  <button id="renameCur"><svg viewBox="0 0 24 24"><path d="M4 20l1.2-4.4L16 4.8l3.2 3.2L8.4 18.8z"/></svg>이름 바꾸기</button>
+  <button id="moveCur"><svg viewBox="0 0 24 24"><path d="M3.5 6.5a2 2 0 012-2h4l2 2h7a2 2 0 012 2v9a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/><path d="M10 13h6M13.5 10.5L16 13l-2.5 2.5"/></svg>다른 폴더로 이동</button>
+  <button id="deleteCur" class="danger"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg>이 노트 삭제</button>
+  <hr>
+  <button id="installBtn"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/><path d="M10.5 18.5h3"/></svg>앱으로 설치하기</button>
+  <hr>
+  <div class="note" id="storageNote">노트는 이 기기의 브라우저 안에 보관됩니다.</div>
+  <div class="note">펜 전용 모드에서 두 손가락 탭 = 실행 취소, 세 손가락 탭 = 다시 실행</div>
+</div>
+
+<div class="menu" id="itemMenu"></div>
+
+<div class="backdrop" id="libBackdrop"></div>
+<aside id="library" aria-label="노트 보관함">
+  <div class="lib-head">
+    <div class="lib-brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjM2Q3Y2ZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMWMzYjljIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9Im5pYiIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2U2ZWRmZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTE0IiBmaWxsPSJ1cmwoI2JnKSIvPjxwYXRoIGQ9Ik0xMDQgMzkyIEMgMTkwIDM2NiwgMzAwIDM3MiwgNDE0IDM0NCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZkNDNiIiBzdHJva2Utd2lkdGg9IjQ2IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjU2IDg0IEwzNzggMzc2IFEgMzgxIDM4NiAzNzAgMzg2IEgzMjIgUSAzMTQgMzg2IDMxMSAzNzggTDI5MCAzMjIgSDIyMiBMMjAxIDM3OCBRIDE5OCAzODYgMTkwIDM4NiBIMTQyIFEgMTMxIDM4NiAxMzQgMzc2IFogTTI1NiAxOTggTDIzNiAyNzAgSDI3NiBaIiBmaWxsPSJ1cmwoI25pYikiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjxwYXRoIGQ9Ik0yNTYgMTIwIFYgMTc2IiBzdHJva2U9IiMyNzU0ZDYiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMTg2IiByPSIxMyIgZmlsbD0iIzI3NTRkNiIvPjwvc3ZnPg==" alt=""><h2><span class="wordmark"><b>ASH</b> Note</span><small>노트 보관함</small></h2></div>
+    <button class="icon-btn" id="libClose" title="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="crumbs" id="crumbs"></div>
+  <div class="lib-actions">
+    <button id="libNewNote"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M12.5 10.5v6M9.5 13.5h6"/></svg>새 노트</button>
+    <button id="libNewFolder"><svg viewBox="0 0 24 24"><path d="M3.5 6.5a2 2 0 012-2h4l2 2h7a2 2 0 012 2v9a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/><path d="M12 10.5v6M9 13.5h6"/></svg>새 폴더</button>
+  </div>
+  <div id="libList"></div>
+</aside>
+
+<div class="modal-wrap" id="modalWrap">
+  <div class="modal">
+    <h3 id="mTitle"></h3>
+    <p id="mMsg"></p>
+    <input type="text" id="mInput" maxlength="60" autocomplete="off">
+    <div class="mbody" id="mBody"></div>
+    <div class="btns"><button class="cancel" id="mCancel">취소</button><button class="ok" id="mOk">확인</button></div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept=".json,.pennote,application/json" hidden>
+<input type="file" id="imageInput" accept="image/*" hidden>
+<input type="file" id="pdfInput" accept="application/pdf,.pdf" hidden>
+<div id="toast"></div>
+
+<script>
+// 시작 화면은 문제가 생겨도 3초 뒤 닫힘
+setTimeout(() => { const sp = document.getElementById('splash'); if (sp){ sp.classList.add('hide'); setTimeout(() => sp.remove(), 400); } }, 3000);
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+const stage = $('#stage');
+const bgC = $('#bg'), objC = $('#obj'), inkC = $('#ink'), liveC = $('#live');
+const bgX = bgC.getContext('2d');
+const objX = objC.getContext('2d');
+const inkX = inkC.getContext('2d');
+const liveX = liveC.getContext('2d');
+const tmpC = document.createElement('canvas');
+const tmpX = tmpC.getContext('2d');
+
+let W = 0, H = 0, DPR = 1, rect = stage.getBoundingClientRect();
+
+const DOC_KEY = 'pennote.doc.v1';
+const SET_KEY = 'pennote.settings.v1';
+
+const TOOL_DEF = {
+  pen:         { name:'펜',     alpha:1 },
+  pencil:      { name:'연필',   alpha:0.9 },
+  marker:      { name:'마커',   alpha:1 },
+  highlighter: { name:'형광펜', alpha:0.38 },
+  brush:       { name:'붓펜',   alpha:1 },
+  eraser:      { name:'지우개', alpha:1 },
+  text:        { name:'글자',   alpha:1 },
+  select:      { name:'선택',   alpha:1 }
+};
+const STROKE_TOOLS = { pen:1, pencil:1, marker:1, highlighter:1, brush:1, eraser:1 };
+const FONT = '-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif';
+const LH = 1.3;
+const SMOOTH_W = { pen:true, pencil:true, brush:true };
+const PALETTE = ['#1f1f1f','#868e96','#ffffff','#e03131','#f08c00','#ffd43b','#2f9e44','#1971c2','#9c36b5'];
+
+const state = {
+  tool:'pen',
+  sizes:{ pen:3, pencil:3, marker:8, highlighter:20, brush:8, eraser:24, text:24, select:1 },
+  colors:{ pen:'#1f1f1f', pencil:'#495057', marker:'#1971c2', highlighter:'#ffd43b', brush:'#1f1f1f', text:'#1f1f1f' },
+  bg:'grid',
+  penOnly:false,
+  penOnlyUserSet:false,
+  mode:'edit',          // 'edit' 편집 모드 | 'view' 보기 모드
+  laser:true            // 보기 모드에서 레이저 포인터 사용
+};
+
+// 노트 내용 목록: 획 {tool,color,size,points}, 이미지 {tool:'image',id,src,x,y,w,h,locked?},
+// 글자 {tool:'text',id,text,x,y,w,h,size,color}, 전체삭제 표시 {tool:'clear'}
+let strokes = [];
+let undoStack = [], redoStack = [];   // 작업 기록: {t:'add'|'replace'|'remove', ...}
+let visibleObjs = [];                 // 현재 보이는 이미지·글자
+let editingItem = null;               // 편집 중이라 캔버스에서 숨길 항목
+
+/* ---------- 유틸 ---------- */
+const r1 = n => Math.round(n * 10) / 10;
+const r2 = n => Math.round(n * 100) / 100;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function clearCtx(ctx, c){
+  ctx.save(); ctx.setTransform(1,0,0,1,0,0);
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.clearRect(0,0,c.width,c.height); ctx.restore();
+}
+
+let toastTimer;
+function toast(msg, ms = 2200){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ---------- 연필 질감 패턴 ---------- */
+const patternCache = new Map();
+function pencilPattern(ctx, color){
+  if (patternCache.has(color)) return patternCache.get(color);
+  const n = 64, c = document.createElement('canvas'); c.width = c.height = n;
+  const x = c.getContext('2d');
+  x.fillStyle = color; x.fillRect(0,0,1,1);
+  const [R,G,B] = x.getImageData(0,0,1,1).data;
+  const img = x.createImageData(n, n), d = img.data;
+  for (let i = 0; i < d.length; i += 4){
+    d[i]=R; d[i+1]=G; d[i+2]=B;
+    d[i+3] = Math.random() < 0.18 ? 0 : Math.floor(90 + Math.random() * 165);
+  }
+  x.putImageData(img, 0, 0);
+  const p = ctx.createPattern(c, 'repeat');
+  try { if (p.setTransform) p.setTransform(new DOMMatrix().scale(1 / DPR)); } catch(e){}
+  patternCache.set(color, p);
+  return p;
+}
+
+/* ---------- 획 렌더링 ---------- */
+function applyStyle(ctx, s){
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = 1;
+  if (s.tool === 'eraser'){
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.strokeStyle = ctx.fillStyle = '#000';
+  } else {
+    ctx.globalCompositeOperation = 'source-over';
+    const st = s.tool === 'pencil' ? pencilPattern(ctx, s.color) : s.color;
+    ctx.strokeStyle = st; ctx.fillStyle = st;
+  }
+}
+function dot(ctx, p){
+  ctx.beginPath(); ctx.arc(p[0], p[1], Math.max(0.3, p[2] / 2), 0, Math.PI * 2); ctx.fill();
+}
+// k번째 점이 추가되었을 때 그릴 구간 (중점 사이 2차 곡선)
+function seg(ctx, P, k){
+  const a = P[k-1], b = P[k];
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  ctx.beginPath();
+  if (k === 1){
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(mx, my);
+    ctx.lineWidth = (a[2] + b[2]) / 2;
+  } else {
+    const z = P[k-2];
+    ctx.moveTo((z[0] + a[0]) / 2, (z[1] + a[1]) / 2);
+    ctx.quadraticCurveTo(a[0], a[1], mx, my);
+    ctx.lineWidth = a[2];
+  }
+  ctx.stroke();
+}
+function tail(ctx, P){
+  const n = P.length;
+  if (n === 1){ dot(ctx, P[0]); return; }
+  const a = P[n-2], b = P[n-1];
+  ctx.beginPath();
+  ctx.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); ctx.lineTo(b[0], b[1]);
+  ctx.lineWidth = b[2]; ctx.stroke();
+}
+function renderStroke(ctx, s){
+  const P = s.points; if (!P || !P.length) return;
+  ctx.save(); applyStyle(ctx, s);
+  for (let k = 1; k < P.length; k++) seg(ctx, P, k);
+  tail(ctx, P);
+  ctx.restore();
+}
+function commitStroke(s){
+  const a = TOOL_DEF[s.tool] ? TOOL_DEF[s.tool].alpha : 1;
+  if (s.tool === 'eraser' || a >= 1){ renderStroke(inkX, s); return; }
+  clearCtx(tmpX, tmpC);
+  renderStroke(tmpX, s);
+  inkX.save(); inkX.setTransform(1,0,0,1,0,0);
+  inkX.globalCompositeOperation = 'source-over'; inkX.globalAlpha = a;
+  inkX.drawImage(tmpC, 0, 0); inkX.restore();
+}
+function redrawAll(){
+  clearCtx(inkX, inkC);
+  let objs = [];
+  for (const s of strokes){
+    if (s.tool === 'clear'){ clearCtx(inkX, inkC); objs = objs.filter(o => o.locked); }
+    else if (s.tool === 'image' || s.tool === 'text') objs.push(s);
+    else commitStroke(s);
+  }
+  visibleObjs = objs;
+  drawObjects();
+}
+
+/* ---------- 이미지 · 글자 레이어 ---------- */
+const imgCache = new Map();
+function getImg(o){
+  let im = imgCache.get(o.id);
+  if (!im || im._src !== o.src){
+    im = new Image(); im._src = o.src;
+    im.onload = () => drawObjects();
+    im.src = o.src; imgCache.set(o.id, im);
+  }
+  return im;
+}
+const measureCtx = document.createElement('canvas').getContext('2d');
+function measureText(text, size){
+  measureCtx.font = `${size}px ${FONT}`;
+  const lines = text.split('\n');
+  let w = 0;
+  for (const l of lines) w = Math.max(w, measureCtx.measureText(l).width);
+  return { w: Math.ceil(w) + 2, h: Math.ceil(lines.length * size * LH) };
+}
+function drawText(ctx, o, ox = 0, oy = 0){
+  ctx.save();
+  ctx.font = `${o.size}px ${FONT}`; ctx.fillStyle = o.color; ctx.textBaseline = 'middle';
+  o.text.split('\n').forEach((l, i) => ctx.fillText(l, o.x - ox, o.y - oy + (i + 0.5) * o.size * LH));
+  ctx.restore();
+}
+function drawObjects(){
+  clearCtx(objX, objC);
+  for (const o of visibleObjs){
+    if (o === editingItem) continue;
+    if (o.tool === 'image'){
+      const im = getImg(o);
+      if (im.complete && im.naturalWidth){
+        if (o.locked){   // PDF 쪽: 종이 테두리와 그림자
+          objX.save(); objX.shadowColor = 'rgba(0,0,0,.18)'; objX.shadowBlur = 8; objX.shadowOffsetY = 2;
+          objX.fillStyle = '#fff'; objX.fillRect(o.x, o.y, o.w, o.h); objX.restore();
+        }
+        objX.drawImage(im, o.x, o.y, o.w, o.h);
+        if (o.locked){ objX.save(); objX.strokeStyle = 'rgba(0,0,0,.12)'; objX.lineWidth = 1; objX.strokeRect(o.x + .5, o.y + .5, o.w - 1, o.h - 1); objX.restore(); }
+      }
+    } else drawText(objX, o);
+  }
+}
+function hitTest(x, y, filter){
+  for (let i = visibleObjs.length - 1; i >= 0; i--){
+    const o = visibleObjs[i];
+    if (!filter(o)) continue;
+    if (x >= o.x - 8 && x <= o.x + o.w + 8 && y >= o.y - 8 && y <= o.y + o.h + 8) return o;
+  }
+  return null;
+}
+
+/* ---------- 작업 기록 (실행 취소용) ---------- */
+function applyOp(op){
+  if (op.t === 'add') strokes.push(op.item);
+  else if (op.t === 'replace') strokes[op.index] = op.after;
+  else if (op.t === 'remove') strokes.splice(op.index, 1);
+}
+function revertOp(op){
+  if (op.t === 'add') strokes.pop();
+  else if (op.t === 'replace') strokes[op.index] = op.before;
+  else if (op.t === 'remove') strokes.splice(op.index, 0, op.item);
+}
+function doOp(op, skipRedraw){
+  applyOp(op); undoStack.push(op); redoStack.length = 0;
+  if (!skipRedraw) redrawAll();
+  updateHistoryUI(); scheduleSave();
+}
+
+/* ---------- 배경 ---------- */
+function drawBg(){
+  const t = state.bg, x = bgX;
+  x.save(); x.setTransform(DPR,0,0,DPR,0,0);
+  x.fillStyle = t === 'board' ? '#23362d' : '#ffffff';
+  x.fillRect(0, 0, W, H);
+  x.lineWidth = 1;
+  if (t === 'grid'){
+    const s = 28; x.strokeStyle = '#dbe3ec'; x.beginPath();
+    for (let gx = s; gx < W; gx += s){ x.moveTo(Math.round(gx)+.5, 0); x.lineTo(Math.round(gx)+.5, H); }
+    for (let gy = s; gy < H; gy += s){ x.moveTo(0, Math.round(gy)+.5); x.lineTo(W, Math.round(gy)+.5); }
+    x.stroke();
+  } else if (t === 'lined'){
+    const s = 34; x.strokeStyle = '#d3deea'; x.beginPath();
+    for (let gy = s * 2; gy < H; gy += s){ x.moveTo(0, Math.round(gy)+.5); x.lineTo(W, Math.round(gy)+.5); }
+    x.stroke();
+    x.strokeStyle = '#f3b5b5'; x.beginPath(); x.moveTo(64.5, 0); x.lineTo(64.5, H); x.stroke();
+  } else if (t === 'dot'){
+    const s = 26; x.fillStyle = '#b9c3ce';
+    for (let gy = s; gy < H; gy += s) for (let gx = s; gx < W; gx += s){
+      x.beginPath(); x.arc(gx, gy, 1.2, 0, Math.PI * 2); x.fill();
+    }
+  }
+  x.restore();
+}
+
+/* ---------- 크기 조정 ---------- */
+function resize(){
+  rect = stage.getBoundingClientRect();
+  const nw = Math.max(1, rect.width), nh = Math.max(1, rect.height);
+  const nd = Math.min(window.devicePixelRatio || 1, 2);
+  if (nw === W && nh === H && nd === DPR) return;
+  W = nw; H = nh; DPR = nd;
+  for (const c of [bgC, objC, inkC, liveC, tmpC]){ c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+  for (const x of [bgX, objX, inkX, liveX, tmpX]) x.setTransform(DPR,0,0,DPR,0,0);
+  patternCache.clear();
+  drawBg(); redrawAll();
+}
+let resizeRaf = 0;
+const scheduleResize = () => { cancelAnimationFrame(resizeRaf); resizeRaf = requestAnimationFrame(resize); };
+if (window.ResizeObserver) new ResizeObserver(scheduleResize).observe(stage);
+window.addEventListener('resize', scheduleResize);
+window.addEventListener('scroll', () => { rect = stage.getBoundingClientRect(); });
+
+/* ---------- 굵기 계산 ---------- */
+function targetWidth(tool, size, p, v){
+  switch (tool){
+    case 'pen':    return size * (0.35 + 0.85 * p);
+    case 'pencil': return size * (0.5 + 0.7 * p);
+    case 'brush': {
+      const sp = clamp(1.2 - v * 0.35, 0.35, 1.2);
+      return Math.max(0.4, size * (0.12 + 1.35 * p) * sp);
+    }
+    default: return size; // marker, highlighter, eraser
+  }
+}
+
+/* ---------- 포인터 입력 ---------- */
+let cur = null, activeId = null, lastPt = null, smoothV = 0, lastW = null;
+
+function readPt(e){
+  const p = e.pointerType === 'pen' ? (e.pressure > 0 ? e.pressure : 0.5) : 0.6;
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top, p, t: e.timeStamp || performance.now() };
+}
+function addPoint(e){
+  const q = readPt(e);
+  if (lastPt){
+    const d = Math.hypot(q.x - lastPt.x, q.y - lastPt.y);
+    if (d < 0.75) return false;
+    const v = d / Math.max(1, q.t - lastPt.t);
+    smoothV = smoothV * 0.7 + v * 0.3;
+  }
+  let w = targetWidth(cur.tool, cur.size, q.p, smoothV);
+  if (lastW != null && SMOOTH_W[cur.tool]) w = lastW * 0.55 + w * 0.45;
+  lastW = w; lastPt = q;
+  cur.points.push([r1(q.x), r1(q.y), r2(w)]);
+  return true;
+}
+function drawEraserRing(){
+  clearCtx(liveX, liveC);
+  if (!lastPt) return;
+  liveX.save(); liveX.lineWidth = 1; liveX.strokeStyle = 'rgba(0,0,0,.45)';
+  liveX.setLineDash([3, 3]);
+  liveX.beginPath(); liveX.arc(lastPt.x, lastPt.y, cur.size / 2, 0, Math.PI * 2); liveX.stroke();
+  liveX.restore();
+}
+
+// 펜 전용 모드에서 손가락 제스처 (두 손가락 탭 = 취소, 세 손가락 탭 = 다시)
+const tg = {
+  pts:new Map(), max:0, start:0, moved:false,
+  down(e){
+    if (this.pts.size === 0){ this.start = performance.now(); this.moved = false; this.max = 0; }
+    this.pts.set(e.pointerId, [e.clientX, e.clientY]);
+    this.max = Math.max(this.max, this.pts.size);
+  },
+  move(e){
+    const p = this.pts.get(e.pointerId);
+    if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) > 14) this.moved = true;
+  },
+  up(e){
+    if (!this.pts.has(e.pointerId)) return;
+    this.pts.delete(e.pointerId);
+    if (this.pts.size === 0 && !this.moved && performance.now() - this.start < 400){
+      if (this.max === 2) undo(); else if (this.max === 3) redo();
+    }
+  }
+};
+
+let pendingTap = null;   // 글자·선택 도구의 탭 (손을 뗄 때 처리)
+
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('#placer, .text-editor, #pdfNav, #viewFab')) return;
+  if (state.mode === 'view'){ viewDown(e); return; }
+  if (placer){ placerOk(); return; }
+  if (textEd){ commitText(); return; }
+  if (e.pointerType === 'pen' && !state.penOnly && !state.penOnlyUserSet){
+    state.penOnly = true; saveSettings(); updateUI();
+    toast('펜이 감지되어 손가락·손바닥 입력을 무시합니다 (손 아이콘으로 해제)', 3200);
+  }
+  if (state.tool === 'text' || state.tool === 'select'){
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    closeMenus();
+    rect = stage.getBoundingClientRect();
+    pendingTap = { id: e.pointerId, cx: e.clientX, cy: e.clientY, x: e.clientX - rect.left, y: e.clientY - rect.top };
+    return;
+  }
+  if (e.pointerType === 'touch' && state.penOnly){ tg.down(e); return; }
+  const penEraser = e.pointerType === 'pen' && (e.button === 5 || e.button === 2 || (e.buttons & 32));
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (activeId !== null) return;
+  closeMenus();
+  e.preventDefault();
+  rect = stage.getBoundingClientRect();
+  activeId = e.pointerId;
+  try { stage.setPointerCapture(e.pointerId); } catch(_){}
+  const tool = penEraser ? 'eraser' : state.tool;
+  cur = { tool, color: tool === 'eraser' ? null : state.colors[tool], size: state.sizes[tool], points: [] };
+  lastPt = null; smoothV = 0; lastW = null;
+  clearCtx(liveX, liveC);
+  liveC.style.opacity = tool === 'eraser' ? 1 : TOOL_DEF[tool].alpha;
+  addPoint(e);
+  if (tool === 'eraser'){
+    inkX.save(); applyStyle(inkX, cur); dot(inkX, cur.points[0]); inkX.restore();
+    drawEraserRing();
+  }
+});
+
+stage.addEventListener('pointermove', e => {
+  if (vg && e.pointerId === vg.id){ viewMove(e); return; }
+  if (e.pointerType === 'touch' && state.penOnly){ tg.move(e); return; }
+  if (e.pointerId !== activeId || !cur) return;
+  e.preventDefault();
+  let list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+  if (!list || !list.length) list = [e];
+  const ctx = cur.tool === 'eraser' ? inkX : liveX;
+  ctx.save(); applyStyle(ctx, cur);
+  for (const ev of list){
+    if (addPoint(ev)){
+      const n = cur.points.length;
+      if (n >= 2) seg(ctx, cur.points, n - 1);
+    }
+  }
+  ctx.restore();
+  if (cur.tool === 'eraser') drawEraserRing();
+});
+
+function handleTap(t){
+  if (state.tool === 'text'){
+    const hit = hitTest(t.x, t.y, o => o.tool === 'text');
+    if (hit) openTextEditor(hit.x, hit.y, hit);
+    else openTextEditor(t.x, t.y - state.sizes.text * LH / 2, null);
+  } else {
+    const hit = hitTest(t.x, t.y, o => !o.locked);
+    if (hit) openPlacer({ mode:'edit', item: hit });
+    else toast('옮기거나 크기를 바꿀 이미지·글자를 눌러 주세요');
+  }
+}
+function endStroke(e){
+  if (vg && e.pointerId === vg.id){ viewUp(e); return; }
+  if (pendingTap && e.pointerId === pendingTap.id){
+    const t = pendingTap; pendingTap = null;
+    if (e.type === 'pointerup' && Math.hypot(e.clientX - t.cx, e.clientY - t.cy) < 12) handleTap(t);
+    return;
+  }
+  if (e.pointerType === 'touch' && state.penOnly){ tg.up(e); return; }
+  if (e.pointerId !== activeId || !cur) return;
+  const s = cur, P = s.points;
+  if (s.tool === 'eraser'){
+    inkX.save(); applyStyle(inkX, s); if (P.length > 1) tail(inkX, P); inkX.restore();
+  } else {
+    liveX.save(); applyStyle(liveX, s); tail(liveX, P); liveX.restore();
+    inkX.save(); inkX.setTransform(1,0,0,1,0,0);
+    inkX.globalCompositeOperation = 'source-over';
+    inkX.globalAlpha = TOOL_DEF[s.tool].alpha;
+    inkX.drawImage(liveC, 0, 0); inkX.restore();
+  }
+  clearCtx(liveX, liveC); liveC.style.opacity = 1;
+  cur = null; activeId = null;
+  try { stage.releasePointerCapture(e.pointerId); } catch(_){}
+  doOp({ t:'add', item: s }, true);
+}
+stage.addEventListener('pointerup', endStroke);
+stage.addEventListener('pointercancel', endStroke);
+stage.addEventListener('lostpointercapture', e => { if (e.pointerId === activeId) endStroke(e); });
+stage.addEventListener('contextmenu', e => e.preventDefault());
+stage.addEventListener('touchstart', e => { if (!e.target.closest('button, .text-editor')) e.preventDefault(); }, { passive:false });
+stage.addEventListener('touchmove', e => { if (!e.target.closest('.text-editor')) e.preventDefault(); }, { passive:false });
+
+/* ---------- 보기 모드: 탭·넘기기·레이저 포인터 ---------- */
+let vg = null;   // 진행 중인 보기 모드 제스처
+const laser = { trails: [], raf: 0 };
+function viewDown(e){
+  if (vg) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  closeMenus();
+  rect = stage.getBoundingClientRect();
+  // 펜·마우스로 끌면 레이저, 손가락은 넘기기·탭
+  const useLaser = state.laser && e.pointerType !== 'touch';
+  vg = { id: e.pointerId, type: e.pointerType, sx: e.clientX, sy: e.clientY, t: performance.now(), moved: false, laser: useLaser, trail: null };
+  try { stage.setPointerCapture(e.pointerId); } catch(_){}
+}
+function viewMove(e){
+  const dx = e.clientX - vg.sx, dy = e.clientY - vg.sy;
+  if (!vg.moved && Math.hypot(dx, dy) > 10) vg.moved = true;
+  if (vg.laser && vg.moved){
+    if (!vg.trail){ vg.trail = { pts: [] }; laser.trails.push(vg.trail); }
+    let list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    if (!list || !list.length) list = [e];
+    const now = performance.now();
+    for (const ev of list) vg.trail.pts.push({ x: ev.clientX - rect.left, y: ev.clientY - rect.top, t: now });
+    startLaser();
+  }
+}
+function viewUp(e){
+  const g = vg; vg = null;
+  try { stage.releasePointerCapture(e.pointerId); } catch(_){}
+  if (e.type !== 'pointerup') return;
+  const dx = e.clientX - g.sx, dy = e.clientY - g.sy, dt = performance.now() - g.t;
+  if (g.laser && g.trail) return;                       // 레이저로 그린 경우
+  if (!g.moved && dt < 500){ toggleViewUI(); return; }  // 탭: 도구 막대 숨기기/보이기
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.3) gotoSibling(dx < 0 ? 1 : -1, true);
+}
+function startLaser(){
+  if (!laser.raf) laser.raf = requestAnimationFrame(drawLaser);
+}
+function drawLaser(){
+  laser.raf = 0;
+  const now = performance.now(), LIFE = 900;
+  clearCtx(liveX, liveC);
+  liveC.style.opacity = 1;
+  laser.trails.forEach(tr => { tr.pts = tr.pts.filter(p => now - p.t < LIFE); });
+  laser.trails = laser.trails.filter(tr => tr.pts.length || (vg && vg.trail === tr));
+  liveX.save(); liveX.lineCap = 'round'; liveX.lineJoin = 'round';
+  for (const tr of laser.trails){
+    const P = tr.pts;
+    for (let i = 1; i < P.length; i++){
+      const a = 1 - (now - P[i].t) / LIFE;
+      liveX.strokeStyle = `rgba(255,40,40,${(a * 0.9).toFixed(3)})`;
+      liveX.lineWidth = 3 + 4 * a;
+      liveX.shadowColor = 'rgba(255,0,0,.6)'; liveX.shadowBlur = 10 * a;
+      liveX.beginPath(); liveX.moveTo(P[i-1].x, P[i-1].y); liveX.lineTo(P[i].x, P[i].y); liveX.stroke();
+    }
+    const last = P[P.length - 1];
+    if (last && vg && vg.trail === tr){   // 펜 끝 빛나는 점
+      liveX.shadowBlur = 16; liveX.shadowColor = 'rgba(255,0,0,.9)'; liveX.fillStyle = '#ff2a2a';
+      liveX.beginPath(); liveX.arc(last.x, last.y, 6, 0, Math.PI * 2); liveX.fill();
+    }
+  }
+  liveX.restore();
+  if (laser.trails.length) startLaser();
+  else clearCtx(liveX, liveC);
+}
+function toggleViewUI(force){
+  const hide = force != null ? force : !document.body.classList.contains('ui-hidden');
+  document.body.classList.toggle('ui-hidden', hide);
+  closeMenus();
+}
+function setMode(m, quiet){
+  if (m === state.mode) return;
+  if (m === 'view'){
+    finishEditing();
+    if (cur){ cur = null; activeId = null; clearCtx(liveX, liveC); }
+    pendingTap = null;
+    if (dirty) saveNow();
+  } else {
+    vg = null; laser.trails = []; clearCtx(liveX, liveC);
+    document.body.classList.remove('ui-hidden');
+  }
+  state.mode = m; saveSettings(); updateUI(); updatePdfNav();
+  if (!quiet) toast(m === 'view'
+    ? '보기 모드 · 화면을 누르면 도구 막대 숨김, 좌우로 밀면 다음 쪽'
+    : '편집 모드 · 필기할 수 있어요', 2600);
+}
+$$('.mode-seg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+$('#viewFab').onclick = () => toggleViewUI(false);
+$('#laserBtn').onclick = () => {
+  state.laser = !state.laser; saveSettings(); updateUI();
+  toast(state.laser ? '레이저 포인터 켬 · 펜이나 마우스로 끌어 보세요' : '레이저 포인터 끔');
+};
+
+/* ---------- 글자 입력 (커서 표시) ---------- */
+let textEd = null;
+function openTextEditor(x, y, existing){
+  const size = existing ? existing.size : state.sizes.text;
+  const color = existing ? existing.color : state.colors.text;
+  const ta = document.createElement('textarea');
+  ta.className = 'text-editor';
+  ta.spellcheck = false; ta.setAttribute('autocapitalize', 'off'); ta.setAttribute('autocomplete', 'off');
+  ta.value = existing ? existing.text : '';
+  ta.style.left = x + 'px'; ta.style.top = y + 'px';
+  stage.appendChild(ta);
+  textEd = { ta, x, y, size, color, orig: existing || null, blurT: 0 };
+  styleTextEditor();
+  if (existing){ editingItem = existing; drawObjects(); }
+  ta.addEventListener('input', styleTextEditor);
+  ta.addEventListener('blur', () => { if (textEd && textEd.ta === ta){ clearTimeout(textEd.blurT); textEd.blurT = setTimeout(commitText, 200); } });
+  ta.addEventListener('focus', () => { if (textEd) clearTimeout(textEd.blurT); });
+  ta.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')){ e.preventDefault(); commitText(); }
+  });
+  ta.focus();
+  if (existing){ const n = ta.value.length; ta.setSelectionRange(n, n); }
+}
+function styleTextEditor(){
+  if (!textEd) return;
+  const { ta, size, color } = textEd;
+  ta.style.fontSize = size + 'px'; ta.style.color = color;
+  const m = measureText(ta.value || ' ', size);
+  ta.style.width = Math.max(size * 1.2, m.w + size * 0.8) + 'px';
+  ta.style.height = Math.max(size * LH, m.h) + 'px';
+}
+function commitText(){
+  if (!textEd) return;
+  const e = textEd; textEd = null;
+  clearTimeout(e.blurT);
+  const text = e.ta.value.replace(/\s+$/, '');
+  e.ta.remove();
+  editingItem = null;
+  const box = text ? measureText(text, e.size) : null;
+  if (e.orig){
+    const idx = strokes.indexOf(e.orig);
+    if (idx < 0){ drawObjects(); return; }
+    if (!text) doOp({ t:'remove', index: idx, item: e.orig });
+    else if (text !== e.orig.text || e.size !== e.orig.size || e.color !== e.orig.color)
+      doOp({ t:'replace', index: idx, before: e.orig, after: { ...e.orig, text, size: e.size, color: e.color, w: box.w, h: box.h } });
+    else drawObjects();
+  } else if (text){
+    doOp({ t:'add', item: { tool:'text', id: uid(), text, x: r1(e.x), y: r1(e.y), size: e.size, color: e.color, w: box.w, h: box.h } });
+  }
+}
+
+/* ---------- 이미지·글자 이동 / 크기 조절 ---------- */
+let placer = null;   // {mode:'new'|'edit', item, src, x,y,w,h, aspect}
+const placerEl = $('#placer');
+function textToImage(o){
+  const sc = 2, c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil(o.w * sc)); c.height = Math.max(1, Math.ceil(o.h * sc));
+  const x = c.getContext('2d'); x.scale(sc, sc); drawText(x, o, o.x, o.y);
+  return c.toDataURL('image/png');
+}
+function openPlacer({ mode, item, src, x, y, w, h }){
+  if (textEd) commitText();
+  if (mode === 'edit'){
+    placer = { mode, item, src: item.tool === 'image' ? item.src : textToImage(item), x: item.x, y: item.y, w: item.w, h: item.h };
+    editingItem = item; drawObjects();
+  } else placer = { mode, item: null, src, x, y, w, h };
+  placer.aspect = placer.w / placer.h;
+  $('#placerImg').src = placer.src;
+  placerEl.querySelector('[data-act=delete]').style.display = mode === 'edit' ? '' : 'none';
+  placerEl.querySelector('[data-act=ok]').textContent = mode === 'edit' ? '확인' : '넣기';
+  placerEl.classList.add('open');
+  layoutPlacer();
+}
+function layoutPlacer(){
+  if (!placer) return;
+  Object.assign(placerEl.style, { left: placer.x + 'px', top: placer.y + 'px', width: placer.w + 'px', height: placer.h + 'px' });
+  const bar = placerEl.querySelector('.placer-bar');
+  const below = placer.y + placer.h + 62 < H;
+  bar.style.top = below ? 'calc(100% + 18px)' : '';
+  bar.style.bottom = below ? '' : 'calc(100% + 12px)';
+  if (!below && placer.y < 60){ bar.style.bottom = ''; bar.style.top = '12px'; }
+}
+function closePlacer(){
+  placer = null; editingItem = null;
+  placerEl.classList.remove('open'); $('#placerImg').removeAttribute('src');
+  drawObjects();
+}
+function placerOk(){
+  if (!placer) return;
+  const P = placer, x = r1(P.x), y = r1(P.y), w = r1(P.w), h = r1(P.h);
+  if (P.mode === 'new'){
+    closePlacer();
+    doOp({ t:'add', item: { tool:'image', id: uid(), src: P.src, x, y, w, h } });
+    return;
+  }
+  const o = P.item, idx = strokes.indexOf(o);
+  closePlacer();
+  if (idx < 0) return;
+  if (x === o.x && y === o.y && w === o.w) return;
+  let after;
+  if (o.tool === 'text'){
+    const size = clamp(Math.round(o.size * w / o.w), 6, 300);
+    after = { ...o, x, y, size, ...measureText(o.text, size) };
+  } else after = { ...o, x, y, w, h };
+  doOp({ t:'replace', index: idx, before: o, after });
+}
+placerEl.querySelector('.placer-bar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !placer) return;
+  const act = b.dataset.act;
+  if (act === 'ok') placerOk();
+  else if (act === 'cancel') closePlacer();
+  else if (act === 'delete'){
+    const o = placer.item, idx = strokes.indexOf(o);
+    closePlacer();
+    if (idx >= 0) doOp({ t:'remove', index: idx, item: o });
+  }
+});
+let pdrag = null;
+placerEl.addEventListener('pointerdown', e => {
+  if (e.target.closest('button') || !placer) return;
+  e.preventDefault(); e.stopPropagation();
+  try { placerEl.setPointerCapture(e.pointerId); } catch(_){}
+  pdrag = { id: e.pointerId, mode: e.target.classList.contains('handle') ? 'resize' : 'move',
+            sx: e.clientX, sy: e.clientY, ox: placer.x, oy: placer.y, ow: placer.w };
+});
+placerEl.addEventListener('pointermove', e => {
+  if (!pdrag || e.pointerId !== pdrag.id) return;
+  const dx = e.clientX - pdrag.sx, dy = e.clientY - pdrag.sy;
+  if (pdrag.mode === 'move'){ placer.x = pdrag.ox + dx; placer.y = pdrag.oy + dy; }
+  else { placer.w = Math.max(24, pdrag.ow + dx); placer.h = placer.w / placer.aspect; }
+  layoutPlacer();
+});
+const endPdrag = e => { if (pdrag && e.pointerId === pdrag.id) pdrag = null; };
+placerEl.addEventListener('pointerup', endPdrag);
+placerEl.addEventListener('pointercancel', endPdrag);
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('dblclick', e => e.preventDefault());
+
+/* ---------- 실행 취소 / 다시 / 전체삭제 ---------- */
+function finishEditing(){ if (textEd) commitText(); if (placer) closePlacer(); }
+function undo(){
+  finishEditing();
+  if (!undoStack.length) return;
+  const op = undoStack.pop(); revertOp(op); redoStack.push(op);
+  redrawAll(); updateHistoryUI(); scheduleSave();
+}
+function redo(){
+  finishEditing();
+  if (!redoStack.length) return;
+  const op = redoStack.pop(); applyOp(op); undoStack.push(op);
+  redrawAll(); updateHistoryUI(); scheduleSave();
+}
+function clearAll(){
+  finishEditing();
+  if (!hasContent(false)) return;
+  doOp({ t:'add', item: { tool:'clear' } });
+  toast(visibleObjs.length ? '필기를 지웠습니다 (PDF 쪽은 남겨 둠) · 실행 취소 가능' : '전체 지웠습니다 · 실행 취소로 되돌릴 수 있어요');
+}
+// 지울 내용이 있는지 (withLocked: PDF 쪽 이미지도 내용으로 칠지)
+function hasContent(withLocked = true){
+  let has = false;
+  for (const s of strokes){
+    if (s.tool === 'clear') has = withLocked && strokes.some(o => o.locked);
+    else if (s.tool !== 'eraser' && (withLocked || !s.locked)) has = true;
+  }
+  return has;
+}
+const hasInk = () => hasContent(true);
+$('#undoBtn').onclick = undo;
+$('#redoBtn').onclick = redo;
+$('#clearBtn').onclick = clearAll;
+
+document.addEventListener('keydown', e => {
+  if ((e.target.tagName === 'INPUT' && e.target.type !== 'range') || e.target.tagName === 'TEXTAREA') return;
+  if (modalResolve) return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (mod && k === 'e'){ e.preventDefault(); setMode(state.mode === 'view' ? 'edit' : 'view'); return; }
+  if (state.mode === 'view'){
+    if (mod && k === 's'){ e.preventDefault(); return; }
+    if (['arrowright','arrowdown','pagedown',' '].includes(k)){ e.preventDefault(); gotoSibling(1, true); }
+    else if (['arrowleft','arrowup','pageup'].includes(k)){ e.preventDefault(); gotoSibling(-1, true); }
+    else if (k === 'escape') toggleViewUI(false);
+    else if (k === 'h') toggleViewUI();
+    return;
+  }
+  if (mod && k === 'z'){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === 'y'){ e.preventDefault(); redo(); return; }
+  if (mod && k === 's'){ e.preventDefault(); saveExplicit(); return; }
+  if (mod) return;
+  if ((k === 'delete' || k === 'backspace') && placer && placer.mode === 'edit'){ placerEl.querySelector('[data-act=delete]').click(); return; }
+  if (k === 'enter' && placer){ placerOk(); return; }
+  const map = { '1':'pen', '2':'pencil', '3':'marker', '4':'highlighter', '5':'brush', 'e':'eraser', 't':'text', 'v':'select' };
+  if (map[k]) setTool(map[k]);
+  if (k === '[') setSize(state.sizes[state.tool] - 1);
+  if (k === ']') setSize(state.sizes[state.tool] + 1);
+});
+
+/* ---------- 도구 UI ---------- */
+function setTool(t){
+  finishEditing();
+  state.tool = t; updateUI(); saveSettings();
+  stage.style.cursor = t === 'text' ? 'text' : t === 'select' ? 'default' : 'crosshair';
+  if (t === 'text') toast('글자를 넣을 곳을 누르세요 · 쓴 글자를 누르면 고칠 수 있어요');
+}
+// 글자 입력 중 색·크기를 바꾸면 입력 중인 글자에 바로 적용
+function keepTextFocus(){
+  if (!textEd) return;
+  clearTimeout(textEd.blurT);
+  styleTextEditor();
+  textEd.ta.focus({ preventScroll:true });
+}
+function setColor(c){
+  if (state.tool === 'eraser' || state.tool === 'select') return;
+  state.colors[state.tool] = c; updateUI(); saveSettings();
+  if (textEd){ textEd.color = c; keepTextFocus(); }
+}
+function setSize(v){
+  if (state.tool === 'select') return;
+  state.sizes[state.tool] = clamp(Math.round(v), 1, 80); updateUI(); saveSettings();
+  if (textEd){ textEd.size = state.sizes.text; styleTextEditor(); }
+}
+$$('#tools .tb').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+
+const swWrap = $('#swatches');
+PALETTE.forEach(c => {
+  const b = document.createElement('button');
+  b.className = 'swatch'; b.style.background = c; b.dataset.color = c; b.title = c;
+  b.onclick = () => setColor(c);
+  swWrap.appendChild(b);
+});
+const custom = document.createElement('label');
+custom.className = 'swatch custom'; custom.title = '직접 고르기';
+custom.innerHTML = '<i></i><input type="color" aria-label="색 직접 선택">';
+swWrap.appendChild(custom);
+const customInput = custom.querySelector('input');
+customInput.addEventListener('input', e => setColor(e.target.value));
+
+const sizeInput = $('#size');
+sizeInput.addEventListener('input', e => setSize(+e.target.value));
+sizeInput.addEventListener('change', keepTextFocus);
+
+$('#penOnlyBtn').onclick = () => {
+  state.penOnly = !state.penOnly; state.penOnlyUserSet = true;
+  saveSettings(); updateUI();
+  toast(state.penOnly ? '펜 전용: 손가락·손바닥 입력을 무시합니다' : '손가락으로도 그릴 수 있습니다');
+};
+
+function updateUI(){
+  $$('#tools .tb').forEach(b => b.classList.toggle('active', b.dataset.tool === state.tool));
+  const isEraser = state.tool === 'eraser', isSelect = state.tool === 'select';
+  const color = (isEraser || isSelect) ? null : state.colors[state.tool];
+  swWrap.classList.toggle('disabled', isEraser || isSelect);
+  $('.group.size').classList.toggle('off', isSelect);
+  let matched = false;
+  $$('.swatch[data-color]').forEach(b => {
+    const on = !!color && b.dataset.color.toLowerCase() === color.toLowerCase();
+    if (on) matched = true;
+    b.classList.toggle('active', on);
+  });
+  custom.classList.toggle('active', !!color && !matched);
+  custom.style.setProperty('--c', color && !matched ? color : '#fff');
+  if (color) customInput.value = color.length === 7 ? color : '#000000';
+
+  const sz = state.sizes[state.tool];
+  sizeInput.value = sz; $('#sizeVal').textContent = sz;
+  const d = $('#sizeDot'), shown = clamp(sz, 2, 40);
+  d.style.width = d.style.height = shown + 'px';
+  d.style.background = isEraser || isSelect ? '#fff' : color;
+  d.style.opacity = isEraser ? 1 : TOOL_DEF[state.tool].alpha;
+  d.style.boxShadow = isEraser ? 'inset 0 0 0 1.5px #999' : 'inset 0 0 0 1px rgba(0,0,0,.15)';
+
+  $('#penOnlyBtn').classList.toggle('active', state.penOnly);
+  const view = state.mode === 'view';
+  document.body.classList.toggle('view-mode', view);
+  if (!view) document.body.classList.remove('ui-hidden');
+  document.body.classList.toggle('laser-on', state.laser);
+  $$('.mode-seg button').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+  $('#laserBtn').classList.toggle('active', state.laser);
+  $$('#paperMenu [data-bg]').forEach(b => b.classList.toggle('active', b.dataset.bg === state.bg));
+  updateHistoryUI();
+}
+function updateHistoryUI(){
+  $('#undoBtn').disabled = !undoStack.length;
+  $('#redoBtn').disabled = !redoStack.length;
+  $('#clearBtn').disabled = !hasContent(false);
+}
+
+/* ---------- 메뉴 ---------- */
+function openMenu(menu, btn){
+  const wasOpen = menu.classList.contains('open');
+  closeMenus();
+  if (wasOpen) return;
+  menu.classList.add('open');
+  const r = btn.getBoundingClientRect(), mw = menu.offsetWidth;
+  menu.style.left = clamp(r.right - mw, 8, window.innerWidth - mw - 8) + 'px';
+  menu.style.top = (r.bottom + 6) + 'px';
+}
+function closeMenus(){ $$('.menu').forEach(m => m.classList.remove('open')); }
+$('#paperBtn').onclick = e => { e.stopPropagation(); openMenu($('#paperMenu'), e.currentTarget); };
+$('#moreBtn').onclick = e => { e.stopPropagation(); openMenu($('#moreMenu'), e.currentTarget); };
+$('#insertBtn').onclick = e => { e.stopPropagation(); finishEditing(); openMenu($('#insertMenu'), e.currentTarget); };
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.menu') && !e.target.closest('#paperBtn,#moreBtn,#insertBtn,.item .more')) closeMenus(); });
+$('#toolbar').addEventListener('scroll', closeMenus);
+
+$$('#paperMenu [data-bg]').forEach(b => b.onclick = () => {
+  state.bg = b.dataset.bg; drawBg(); updateUI(); saveSettings(); scheduleSave(); closeMenus();
+  if (state.bg === 'board' && state.colors.pen === '#1f1f1f') toast('칠판에서는 흰색·노란색 펜이 잘 보여요');
+});
+
+/* ---------- 공통 유틸 ---------- */
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const p2 = n => String(n).padStart(2, '0');
+function stamp(){
+  const d = new Date();
+  return `${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}`;
+}
+function fmtDate(t){
+  const d = new Date(t), now = new Date();
+  const hm = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  if (d.toDateString() === now.toDateString()) return `오늘 ${hm}`;
+  if (d.getFullYear() === now.getFullYear()) return `${d.getMonth()+1}월 ${d.getDate()}일 ${hm}`;
+  return `${d.getFullYear()}. ${d.getMonth()+1}. ${d.getDate()}.`;
+}
+function defaultName(){
+  const d = new Date();
+  return `노트 ${d.getMonth()+1}.${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+const safeFile = s => (s || 'ASH_Note').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 50) || 'ASH_Note';
+function el(tag, cls, text){
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+const ICON_FOLDER = '<svg viewBox="0 0 24 24"><path d="M3.5 6.5a2 2 0 012-2h4l2 2h7a2 2 0 012 2v9a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/></svg>';
+const ICON_MORE = '<svg viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/></svg>';
+
+/* ---------- 저장소 (IndexedDB, 안 되면 localStorage) ---------- */
+const DB = (() => {
+  let db = null, mode = 'idb';
+  const wrap = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const lsGet = s => { try { return JSON.parse(localStorage.getItem('pennote.store.' + s) || '{}'); } catch(_){ return {}; } };
+  const lsSet = (s, o) => localStorage.setItem('pennote.store.' + s, JSON.stringify(o));
+  const store = (s, m) => db.transaction(s, m).objectStore(s);
+  return {
+    get mode(){ return mode; },
+    open(){
+      return new Promise(res => {
+        if (!window.indexedDB){ mode = 'ls'; return res(); }
+        let req;
+        try { req = indexedDB.open('pennote', 1); } catch(_){ mode = 'ls'; return res(); }
+        req.onupgradeneeded = () => {
+          const d = req.result;
+          ['notes', 'docs', 'folders'].forEach(n => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath:'id' }); });
+        };
+        req.onsuccess = () => { db = req.result; res(); };
+        req.onerror = () => { mode = 'ls'; res(); };
+        req.onblocked = () => { mode = 'ls'; res(); };
+      });
+    },
+    async all(s){ return mode === 'idb' ? wrap(store(s, 'readonly').getAll()) : Object.values(lsGet(s)); },
+    async get(s, id){ return mode === 'idb' ? wrap(store(s, 'readonly').get(id)) : lsGet(s)[id]; },
+    async put(s, o){
+      if (mode === 'idb') return wrap(store(s, 'readwrite').put(o));
+      const m = lsGet(s); m[o.id] = o; lsSet(s, m);
+    },
+    async del(s, id){
+      if (mode === 'idb') return wrap(store(s, 'readwrite').delete(id));
+      const m = lsGet(s); delete m[id]; lsSet(s, m);
+    }
+  };
+})();
+
+/* ---------- 대화상자 ---------- */
+let modalResolve = null;
+function modal({ title, message = '', input = null, okText = '확인', danger = false, body = null, hideOk = false }){
+  return new Promise(res => {
+    closeMenus();
+    if (modalResolve) modalResolve(null);
+    modalResolve = res;
+    $('#mTitle').textContent = title;
+    $('#mMsg').textContent = message; $('#mMsg').style.display = message ? '' : 'none';
+    const inp = $('#mInput');
+    inp.style.display = input != null ? '' : 'none'; inp.value = input || '';
+    const mb = $('#mBody'); mb.innerHTML = ''; mb.style.display = body ? '' : 'none';
+    if (body) body(mb, v => finish(v));
+    const ok = $('#mOk');
+    ok.textContent = okText; ok.classList.toggle('danger', danger); ok.style.display = hideOk ? 'none' : '';
+    $('#modalWrap').classList.add('open');
+    if (input != null) setTimeout(() => { inp.focus(); inp.select(); }, 60);
+  });
+}
+function finish(v){
+  $('#modalWrap').classList.remove('open');
+  const r = modalResolve; modalResolve = null;
+  if (r) r(v);
+}
+$('#mCancel').onclick = () => finish(null);
+$('#mOk').onclick = () => {
+  if ($('#mInput').style.display !== 'none'){
+    const v = $('#mInput').value.trim();
+    if (!v){ $('#mInput').focus(); return; }
+    finish(v);
+  } else finish(true);
+};
+$('#mInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing){ e.preventDefault(); $('#mOk').click(); } });
+$('#modalWrap').addEventListener('pointerdown', e => { if (e.target.id === 'modalWrap') finish(null); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){ if (modalResolve) finish(null); else closeLibrary(); closeMenus(); } });
+
+const askText = (title, value, okText = '확인') => modal({ title, input: value || '', okText });
+const askConfirm = (title, message, okText = '삭제', danger = true) => modal({ title, message, okText, danger });
+
+// 폴더 선택 (exclude: 선택 불가 폴더 id 집합)
+async function pickFolder(title, currentId, exclude = new Set()){
+  const folders = await DB.all('folders');
+  return modal({
+    title, hideOk: true,
+    body(mb, done){
+      const add = (label, id, depth) => {
+        const b = document.createElement('button');
+        b.innerHTML = ICON_FOLDER;
+        b.appendChild(el('span', null, label));
+        b.style.paddingLeft = (10 + depth * 20) + 'px';
+        if ((currentId || null) === id) b.classList.add('sel');
+        if (exclude.has(id)) b.disabled = true;
+        b.onclick = () => done({ id });
+        mb.appendChild(b);
+      };
+      add('전체 (최상위)', null, 0);
+      const walk = (pid, depth) => folders
+        .filter(f => (f.parentId || null) === pid)
+        .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+        .forEach(f => { add(f.name, f.id, depth); walk(f.id, depth + 1); });
+      walk(null, 1);
+    }
+  });
+}
+
+/* ---------- 현재 노트 ---------- */
+let curNote = null;          // {id,name,named,folderId,thumb,createdAt,updatedAt}
+let saveTimer = 0, dirty = false;
+
+function setStatus(t){ $('#saveStatus').textContent = t; }
+function updateTitle(){
+  $('#noteTitle').textContent = curNote ? curNote.name : '노트';
+  document.title = curNote ? `${curNote.name} - ASH Note` : 'ASH Note';
+}
+function makeThumb(){
+  const tw = 240, th = Math.max(1, Math.round(tw * H / W));
+  const c = document.createElement('canvas'); c.width = tw; c.height = th;
+  const x = c.getContext('2d');
+  x.drawImage(bgC, 0, 0, tw, th); x.drawImage(objC, 0, 0, tw, th); x.drawImage(inkC, 0, 0, tw, th);
+  try { return c.toDataURL('image/jpeg', 0.7); } catch(_){ return ''; }
+}
+function thumbFrom(src){
+  const tw = 240, th = Math.max(1, Math.round(tw * src.height / src.width));
+  const c = document.createElement('canvas'); c.width = tw; c.height = th;
+  c.getContext('2d').drawImage(src, 0, 0, tw, th);
+  return c.toDataURL('image/jpeg', 0.7);
+}
+// 마지막 전체삭제 이전 내용은 버리되, PDF 쪽(잠긴 이미지)은 남김
+function compactStrokes(list){
+  let last = -1;
+  for (let i = list.length - 1; i >= 0; i--) if (list[i].tool === 'clear'){ last = i; break; }
+  if (last < 0) return list.slice();
+  return list.slice(0, last).filter(o => o.locked).concat(list.slice(last + 1));
+}
+function cleanStrokes(list){
+  return (list || []).filter(s => s && (
+    s.tool === 'clear' ||
+    (s.tool === 'image' && typeof s.src === 'string' && s.w > 0 && s.h > 0) ||
+    (s.tool === 'text' && typeof s.text === 'string' && s.text) ||
+    (STROKE_TOOLS[s.tool] && Array.isArray(s.points) && s.points.length)));
+}
+function scheduleSave(){
+  dirty = true; setStatus('변경됨');
+  clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 1200);
+}
+async function saveNow(){
+  clearTimeout(saveTimer);
+  if (!curNote || !dirty) return;
+  dirty = false;
+  const meta = { ...curNote, updatedAt: Date.now(), thumb: makeThumb() };
+  curNote = meta;
+  const doc = { id: meta.id, bg: state.bg, w: Math.round(W), h: Math.round(H), strokes: compactStrokes(strokes) };
+  setStatus('저장 중…');
+  try {
+    await DB.put('docs', doc); await DB.put('notes', meta);
+    setStatus('저장됨 · ' + fmtDate(meta.updatedAt));
+  } catch(err){
+    dirty = true; setStatus('저장 실패');
+    toast('저장하지 못했습니다. 저장 공간을 확인하거나 노트 파일로 내보내 주세요.', 3500);
+  }
+}
+async function saveExplicit(){
+  if (!curNote) return;
+  if (!curNote.named){
+    const n = await askText('노트 이름', curNote.name, '저장');
+    if (n == null) return;
+    curNote.name = n; curNote.named = true; updateTitle();
+  }
+  dirty = true; await saveNow();
+  if (!dirty) toast(`'${curNote.name}' 저장했습니다`);
+  if (libOpen) renderLib();
+}
+// 이름 없이 비어 있는 노트는 다른 노트로 옮길 때 정리
+async function discardIfEmpty(){
+  if (curNote && !curNote.named && !hasInk()){
+    dirty = false; clearTimeout(saveTimer);
+    await DB.del('notes', curNote.id); await DB.del('docs', curNote.id);
+    return true;
+  }
+  return false;
+}
+async function leaveCurrent(){
+  finishEditing();
+  if (!(await discardIfEmpty())) await saveNow();
+}
+function showDoc(meta, doc){
+  curNote = meta;
+  finishEditing();
+  strokes = cleanStrokes(doc && doc.strokes); undoStack = []; redoStack = [];
+  imgCache.clear();
+  if (doc && doc.bg) state.bg = doc.bg;
+  dirty = false;
+  drawBg(); redrawAll(); updateUI(); updateTitle();
+  setStatus(meta.updatedAt ? '저장됨 · ' + fmtDate(meta.updatedAt) : '새 노트');
+  state.lastNoteId = meta.id; saveSettings();
+  updatePdfNav();
+}
+async function openNote(id){
+  if (curNote && curNote.id === id) return;
+  await leaveCurrent();
+  const meta = await DB.get('notes', id);
+  if (!meta){ toast('노트를 찾을 수 없습니다'); return; }
+  showDoc(meta, await DB.get('docs', id));
+}
+async function newNote(folderId, opts = {}){
+  if (state.mode === 'view') setMode('edit', true);
+  if (!opts.skipLeave) await leaveCurrent();
+  const now = Date.now();
+  const meta = { id: uid(), name: opts.name || defaultName(), named: !!opts.name, folderId: folderId || null, thumb: '', createdAt: now, updatedAt: now };
+  const doc = { id: meta.id, bg: opts.bg || state.bg, strokes: opts.strokes || [] };
+  await DB.put('notes', meta); await DB.put('docs', doc);
+  showDoc(meta, doc);
+  if (opts.strokes && opts.strokes.length){ dirty = true; await saveNow(); }
+  if (!opts.quiet) toast(folderId ? `'${folderName(folderId)}' 폴더에 새 노트` : '새 노트');
+  return meta;
+}
+async function openLatestOrNew(preferFolder){
+  const notes = (await DB.all('notes')).sort((a, b) => b.updatedAt - a.updatedAt);
+  const pick = notes.find(n => (n.folderId || null) === (preferFolder || null)) || notes[0];
+  if (pick) showDoc(pick, await DB.get('docs', pick.id));
+  else await newNote(preferFolder || null, { skipLeave: true, quiet: true });
+}
+
+/* ---------- 노트·폴더 작업 ---------- */
+let folderCache = [];
+const folderName = id => (folderCache.find(f => f.id === id) || {}).name || '폴더';
+
+async function renameNote(id){
+  const meta = (curNote && curNote.id === id) ? curNote : await DB.get('notes', id);
+  if (!meta) return;
+  const n = await askText('노트 이름 바꾸기', meta.name);
+  if (n == null || n === meta.name) return;
+  meta.name = n; meta.named = true;
+  if (curNote && curNote.id === id){ curNote = meta; updateTitle(); }
+  await DB.put('notes', meta);
+  if (libOpen) renderLib();
+}
+async function moveNote(id){
+  const meta = (curNote && curNote.id === id) ? curNote : await DB.get('notes', id);
+  if (!meta) return;
+  const r = await pickFolder(`'${meta.name}' 이동할 폴더`, meta.folderId);
+  if (!r) return;
+  meta.folderId = r.id; meta.named = true;
+  if (curNote && curNote.id === id) curNote = meta;
+  await DB.put('notes', meta);
+  toast(r.id ? `'${folderName(r.id)}' 폴더로 옮겼습니다` : '최상위로 옮겼습니다');
+  if (libOpen) renderLib();
+}
+async function deleteNote(id){
+  const meta = (curNote && curNote.id === id) ? curNote : await DB.get('notes', id);
+  if (!meta) return;
+  const ok = await askConfirm('노트 삭제', `'${meta.name}' 노트를 삭제할까요?\n삭제한 노트는 되돌릴 수 없습니다.`);
+  if (!ok) return;
+  await DB.del('notes', id); await DB.del('docs', id);
+  if (curNote && curNote.id === id){
+    dirty = false; clearTimeout(saveTimer);
+    const fid = curNote.folderId; curNote = null;
+    await openLatestOrNew(fid);
+  }
+  toast('노트를 삭제했습니다');
+  if (libOpen) renderLib();
+}
+async function createFolder(parentId){
+  const n = await askText('새 폴더 이름', '', '만들기');
+  if (n == null) return;
+  const f = { id: uid(), name: n, parentId: parentId || null, createdAt: Date.now() };
+  await DB.put('folders', f);
+  toast(`'${n}' 폴더를 만들었습니다`);
+  if (libOpen) renderLib();
+  return f;
+}
+async function renameFolder(id){
+  const f = await DB.get('folders', id); if (!f) return;
+  const n = await askText('폴더 이름 바꾸기', f.name);
+  if (n == null || n === f.name) return;
+  f.name = n; await DB.put('folders', f);
+  if (libOpen) renderLib();
+}
+function descendants(id, folders){
+  const out = [id];
+  for (let i = 0; i < out.length; i++) folders.filter(f => f.parentId === out[i]).forEach(f => out.push(f.id));
+  return out;
+}
+async function moveFolder(id){
+  const folders = await DB.all('folders');
+  const f = folders.find(x => x.id === id); if (!f) return;
+  const r = await pickFolder(`'${f.name}' 폴더를 옮길 위치`, f.parentId, new Set(descendants(id, folders)));
+  if (!r) return;
+  f.parentId = r.id; await DB.put('folders', f);
+  if (libOpen) renderLib();
+}
+async function deleteFolder(id){
+  const [folders, notes] = await Promise.all([DB.all('folders'), DB.all('notes')]);
+  const f = folders.find(x => x.id === id); if (!f) return;
+  const ids = new Set(descendants(id, folders));
+  const inNotes = notes.filter(n => ids.has(n.folderId));
+  const sub = ids.size - 1;
+  let msg = `'${f.name}' 폴더를 삭제할까요?`;
+  if (inNotes.length || sub) msg += `\n안에 있는 ${sub ? `하위 폴더 ${sub}개, ` : ''}노트 ${inNotes.length}개도 함께 삭제되며 되돌릴 수 없습니다.`;
+  if (!(await askConfirm('폴더 삭제', msg))) return;
+  const curInside = curNote && ids.has(curNote.folderId);
+  for (const n of inNotes){ await DB.del('notes', n.id); await DB.del('docs', n.id); }
+  for (const fid of ids) await DB.del('folders', fid);
+  if (libFolder && ids.has(libFolder)) libFolder = f.parentId || null;
+  if (curInside){ dirty = false; clearTimeout(saveTimer); curNote = null; await openLatestOrNew(f.parentId); }
+  toast('폴더를 삭제했습니다');
+  if (libOpen) renderLib();
+}
+
+/* ---------- 보관함 패널 ---------- */
+let libOpen = false, libFolder = null;
+async function openLibrary(){
+  closeMenus();
+  await saveNow();
+  libFolder = curNote ? curNote.folderId || null : null;
+  libOpen = true;
+  $('#library').classList.add('open'); $('#libBackdrop').classList.add('open');
+  renderLib();
+}
+function closeLibrary(){
+  libOpen = false;
+  $('#library').classList.remove('open'); $('#libBackdrop').classList.remove('open');
+}
+async function renderLib(){
+  const [folders, notesRaw] = await Promise.all([DB.all('folders'), DB.all('notes')]);
+  folderCache = folders;
+  const notes = notesRaw.map(n => curNote && n.id === curNote.id ? curNote : n);
+  if (libFolder && !folders.find(f => f.id === libFolder)) libFolder = null;
+
+  // 경로
+  const cr = $('#crumbs'); cr.innerHTML = '';
+  const chain = []; let fid = libFolder;
+  while (fid){ const fo = folders.find(x => x.id === fid); if (!fo) break; chain.unshift(fo); fid = fo.parentId; }
+  const crumb = (label, id, here) => {
+    const b = el('button', here ? 'here' : '', label);
+    b.onclick = () => { libFolder = id; renderLib(); };
+    cr.appendChild(b);
+  };
+  crumb('전체', null, !libFolder);
+  chain.forEach((f, i) => { cr.appendChild(el('span', null, '›')); crumb(f.name, f.id, i === chain.length - 1); });
+
+  const list = $('#libList'); list.innerHTML = '';
+  const subF = folders.filter(f => (f.parentId || null) === libFolder).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const curF = folders.find(f => f.id === libFolder);
+  const subN = notes.filter(n => (n.folderId || null) === libFolder).sort(
+    curF && curF.kind === 'pdf'
+      ? (a, b) => ((a.pdf ? a.pdf.page : 1e9) - (b.pdf ? b.pdf.page : 1e9)) || a.createdAt - b.createdAt
+      : (a, b) => b.updatedAt - a.updatedAt);
+
+  for (const f of subF){
+    const ids = new Set(descendants(f.id, folders));
+    const cnt = notes.filter(n => ids.has(n.folderId)).length;
+    const subCnt = folders.filter(x => x.parentId === f.id).length;
+    const it = el('div', 'item');
+    const ico = el('div', 'ico folder'); ico.innerHTML = ICON_FOLDER; it.appendChild(ico);
+    const tx = el('div', 'txt'); tx.appendChild(el('b', null, f.name));
+    tx.appendChild(el('small', null, `노트 ${cnt}개${subCnt ? ` · 폴더 ${subCnt}개` : ''}`));
+    it.appendChild(tx);
+    const mb = el('button', 'more'); mb.innerHTML = ICON_MORE; mb.title = '폴더 메뉴';
+    mb.onclick = e => { e.stopPropagation(); itemMenu(mb, [
+      ['이 폴더에 새 노트', async () => { await newNote(f.id); closeLibrary(); }],
+      ['이름 바꾸기', () => renameFolder(f.id)],
+      ['다른 폴더로 이동', () => moveFolder(f.id)],
+      ['폴더 삭제', () => deleteFolder(f.id), true]
+    ]); };
+    it.appendChild(mb);
+    it.onclick = () => { libFolder = f.id; renderLib(); };
+    list.appendChild(it);
+  }
+  for (const n of subN){
+    const isCur = curNote && n.id === curNote.id;
+    const it = el('div', 'item' + (isCur ? ' current' : ''));
+    const ico = el('div', 'ico');
+    if (n.thumb){ const im = new Image(); im.src = n.thumb; im.alt = ''; ico.appendChild(im); }
+    it.appendChild(ico);
+    const tx = el('div', 'txt'); tx.appendChild(el('b', null, n.name));
+    tx.appendChild(el('small', null, (isCur ? '편집 중 · ' : '') + fmtDate(n.updatedAt)));
+    it.appendChild(tx);
+    const mb = el('button', 'more'); mb.innerHTML = ICON_MORE; mb.title = '노트 메뉴';
+    mb.onclick = e => { e.stopPropagation(); itemMenu(mb, [
+      ['열기', async () => { await openNote(n.id); closeLibrary(); }],
+      ['이름 바꾸기', () => renameNote(n.id)],
+      ['다른 폴더로 이동', () => moveNote(n.id)],
+      ['노트 삭제', () => deleteNote(n.id), true]
+    ]); };
+    it.appendChild(mb);
+    it.onclick = async () => { await openNote(n.id); closeLibrary(); };
+    list.appendChild(it);
+  }
+  if (!subF.length && !subN.length){
+    list.appendChild(el('div', 'empty', libFolder ? '이 폴더는 비어 있어요.\n위의 ‘새 노트’로 노트를 만들어 보세요.' : '아직 노트가 없어요.'));
+  }
+}
+function itemMenu(btn, items){
+  const m = $('#itemMenu'); m.innerHTML = '';
+  items.forEach(([label, fn, danger]) => {
+    const b = el('button', danger ? 'danger' : '', label);
+    b.onclick = () => { closeMenus(); fn(); };
+    m.appendChild(b);
+  });
+  m.classList.remove('open');
+  openMenu(m, btn);
+}
+
+$('#libBtn').onclick = () => libOpen ? closeLibrary() : openLibrary();
+$('#brandBtn').onclick = () => libOpen ? closeLibrary() : openLibrary();
+$('#libClose').onclick = closeLibrary;
+$('#libBackdrop').onclick = closeLibrary;
+$('#libNewNote').onclick = async () => { await newNote(libFolder); closeLibrary(); };
+$('#libNewFolder').onclick = () => createFolder(libFolder);
+$('#saveBtn').onclick = saveExplicit;
+$('#newBtn').onclick = () => newNote(curNote ? curNote.folderId : null);
+$('#titleBtn').onclick = () => curNote && renameNote(curNote.id);
+$('#renameCur').onclick = () => { closeMenus(); curNote && renameNote(curNote.id); };
+$('#moveCur').onclick = () => { closeMenus(); curNote && moveNote(curNote.id); };
+$('#deleteCur').onclick = () => { closeMenus(); curNote && deleteNote(curNote.id); };
+
+/* ---------- 내보내기 / 가져오기 ---------- */
+function exportCanvas(){
+  const c = document.createElement('canvas'); c.width = bgC.width; c.height = bgC.height;
+  const x = c.getContext('2d'); x.drawImage(bgC, 0, 0); x.drawImage(objC, 0, 0); x.drawImage(inkC, 0, 0);
+  return c;
+}
+const toBlob = c => new Promise(res => c.toBlob(res, 'image/png'));
+// 웹 페이지(claude.ai)로 열었을 때는 그쪽의 저장 기능을, 파일로 열었을 때는 일반 다운로드를 사용
+const hostApi = () => (window.claude && typeof window.claude.use === 'function') ? window.claude : null;
+let dlPromise = null;
+function getDownloads(){
+  const h = hostApi();
+  if (!h) return Promise.resolve(null);
+  if (!dlPromise) dlPromise = h.use('downloads').catch(() => null);
+  return dlPromise;
+}
+setTimeout(getDownloads, 0);
+async function download(blob, fname){
+  if (hostApi()){
+    const ns = await getDownloads();
+    if (ns){
+      try { await ns.save({ filename: fname, data: blob }); return true; }
+      catch(err){
+        const code = err && err.code;
+        if (code === 'declined') return false;
+        if (code === 'rate_limited') toast('잠시 뒤에 다시 눌러 주세요');
+        else if (code === 'host_unavailable') toast('이 앱에서는 파일을 저장할 수 없습니다. 사파리 같은 브라우저에서 열어 주세요', 3500);
+        else toast('파일을 저장하지 못했습니다', 3000);
+        return false;
+      }
+    }
+    toast('이 화면에서는 파일 저장을 쓸 수 없습니다', 3000);
+    return false;
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return true;
+}
+const baseName = () => safeFile(curNote && curNote.name) + '_' + stamp();
+async function savePNG(){
+  closeMenus();
+  const blob = await toBlob(exportCanvas());
+  if (!blob){ toast('이미지를 만들지 못했습니다'); return; }
+  if (await download(blob, baseName() + '.png')) toast('이미지로 내보냈습니다');
+}
+async function sharePNG(){
+  closeMenus();
+  const blob = await toBlob(exportCanvas());
+  if (!blob){ toast('이미지를 만들지 못했습니다'); return; }
+  const name = baseName() + '.png';
+  // 웹 페이지 안에서는 공유 창을 직접 열 수 없어 저장 기능으로 넘김 (아이폰에서는 저장 후 '사진에 저장' 가능)
+  if (hostApi()){ if (await download(blob, name)) toast('저장했습니다 · 파일 앱이나 다운로드에서 사진에 저장할 수 있어요', 3500); return; }
+  const file = new File([blob], name, { type:'image/png' });
+  if (navigator.canShare && navigator.canShare({ files:[file] })){
+    try { await navigator.share({ files:[file], title: curNote ? curNote.name : 'ASH Note' }); }
+    catch(err){ if (err && err.name !== 'AbortError') toast('공유하지 못했습니다'); }
+  } else {
+    if (await download(blob, name)) toast('이 환경은 공유를 지원하지 않아 파일로 저장했습니다', 3000);
+  }
+}
+async function saveJSON(){
+  closeMenus();
+  const data = JSON.stringify({
+    app:'pen-note', v:2, name: curNote ? curNote.name : '', bg: state.bg, w: Math.round(W), h: Math.round(H),
+    savedAt: new Date().toISOString(), strokes: compactStrokes(strokes)
+  });
+  if (await download(new Blob([data], { type:'application/json' }), baseName() + '.json')) toast('노트 파일로 내보냈습니다');
+}
+$('#savePng').onclick = savePNG;
+$('#sharePng').onclick = sharePNG;
+$('#saveJson').onclick = saveJSON;
+$('#openJson').onclick = () => { closeMenus(); $('#fileInput').click(); };
+$('#fileInput').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const obj = JSON.parse(await f.text());
+    if (!obj || !Array.isArray(obj.strokes)) throw new Error('형식');
+    const name = obj.name || f.name.replace(/\.(json|pennote)$/i, '');
+    await newNote(curNote ? curNote.folderId : null, { name, bg: obj.bg, strokes: compactStrokes(cleanStrokes(obj.strokes)), quiet: true });
+    toast(`'${name}' 노트를 가져왔습니다`);
+  } catch(err){ toast('ASH Note 노트 파일이 아니거나 손상된 파일입니다', 3000); }
+});
+
+/* ---------- 이미지 넣기 ---------- */
+function readAsDataURL(file){
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+}
+function loadImage(src){
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+}
+async function insertImageFile(file){
+  finishEditing();
+  let im;
+  try { im = await loadImage(await readAsDataURL(file)); }
+  catch(_){ toast('이 이미지 형식은 열 수 없습니다 (JPG·PNG 권장)', 3000); return; }
+  // 너무 큰 이미지는 줄여서 저장 공간 절약
+  const MAX = 1800, sc = Math.min(1, MAX / Math.max(im.naturalWidth, im.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(im.naturalWidth * sc)); c.height = Math.max(1, Math.round(im.naturalHeight * sc));
+  const x = c.getContext('2d');
+  const isPng = /png|gif|webp|svg/i.test(file.type);
+  if (!isPng){ x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
+  x.drawImage(im, 0, 0, c.width, c.height);
+  const src = isPng ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.88);
+  const fit = Math.min(1, (W * 0.7) / c.width, (H * 0.7) / c.height);
+  const w = c.width * fit, h = c.height * fit;
+  if (state.tool !== 'select') setTool('select');
+  openPlacer({ mode:'new', src, x: (W - w) / 2, y: (H - h) / 2, w, h });
+  toast('끌어서 옮기고, 모서리 점으로 크기를 바꾼 뒤 ‘넣기’를 누르세요', 3200);
+}
+
+/* ---------- PDF 가져오기 ---------- */
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfjsPromise = null;
+function loadPdfJs(){
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (!pdfjsPromise) pdfjsPromise = new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = PDFJS + 'pdf.min.js';
+    sc.onload = () => {
+      if (!window.pdfjsLib){ rej(new Error('pdfjs')); return; }
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+      res(window.pdfjsLib);
+    };
+    sc.onerror = () => { pdfjsPromise = null; rej(new Error('net')); };
+    document.head.appendChild(sc);
+  });
+  return pdfjsPromise;
+}
+let pdfBusy = false;
+async function importPdf(file){
+  if (pdfBusy) return;
+  finishEditing();
+  pdfBusy = true;
+  try {
+    toast('PDF를 여는 중…', 60000);
+    let lib;
+    try { lib = await loadPdfJs(); }
+    catch(_){ toast('PDF를 열려면 인터넷 연결이 필요합니다 (PDF 처리 도구를 내려받아야 해요)', 4500); return; }
+    let pdf;
+    try { pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise; }
+    catch(err){
+      toast(err && err.name === 'PasswordException' ? '암호가 걸린 PDF는 열 수 없습니다' : 'PDF 파일을 읽지 못했습니다', 3500);
+      return;
+    }
+    const n = pdf.numPages;
+    if (n > 60 && !(await modal({ title:'쪽 수가 많은 PDF', message:`${n}쪽입니다. 모두 가져오면 시간이 걸리고 저장 공간을 많이 씁니다. 계속할까요?`, okText:'계속' }))) return;
+    await leaveCurrent();
+    const name = (file.name || 'PDF').replace(/\.pdf$/i, '').slice(0, 60) || 'PDF';
+    const folder = { id: uid(), name, parentId: curNote ? curNote.folderId || null : null, createdAt: Date.now(), kind:'pdf' };
+    await DB.put('folders', folder);
+    const group = uid(), margin = 10, now = Date.now();
+    let first = null;
+    for (let i = 1; i <= n; i++){
+      toast(`PDF 가져오는 중 ${i} / ${n}쪽`, 60000);
+      const page = await pdf.getPage(i);
+      const v1 = page.getViewport({ scale: 1 });
+      const fit = Math.min((W - margin * 2) / v1.width, (H - margin * 2) / v1.height);
+      const w = v1.width * fit, h = v1.height * fit;
+      const rs = Math.min(fit * Math.max(DPR, 2), 2400 / Math.max(v1.width, v1.height));
+      const vp = page.getViewport({ scale: rs });
+      const c = document.createElement('canvas');
+      c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+      const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: cx, viewport: vp }).promise;
+      const item = { tool:'image', id: uid(), src: c.toDataURL('image/jpeg', 0.86), x: r1((W - w) / 2), y: margin, w: r1(w), h: r1(h), locked: true };
+      const meta = { id: uid(), name: `${name} ${i}쪽`, named: true, folderId: folder.id, thumb: thumbFrom(c),
+                     createdAt: now + i, updatedAt: now + i, pdf: { group, page: i, total: n } };
+      await DB.put('docs', { id: meta.id, bg: 'blank', w: Math.round(W), h: Math.round(H), strokes: [item] });
+      await DB.put('notes', meta);
+      if (i === 1) first = meta;
+      page.cleanup();
+    }
+    curNote = null;
+    showDoc(first, await DB.get('docs', first.id));
+    toast(`${n}쪽을 ‘${name}’ 폴더로 가져왔습니다 · 아래 화살표로 쪽을 넘기세요`, 3500);
+  } catch(err){
+    toast('PDF를 가져오는 중 문제가 생겼습니다', 3000);
+  } finally {
+    pdfBusy = false;
+  }
+}
+
+// PDF 쪽 넘기기
+// 넘겨 보기 순서: PDF는 쪽 순서, 일반 노트는 같은 폴더 안에서 만든 순서
+async function siblingList(){
+  if (!curNote) return [];
+  const notes = await DB.all('notes');
+  if (curNote.pdf){
+    const g = curNote.pdf.group;
+    return notes.filter(n => n.pdf && n.pdf.group === g).sort((a, b) => a.pdf.page - b.pdf.page);
+  }
+  const fid = curNote.folderId || null;
+  return notes.filter(n => (n.folderId || null) === fid && !n.pdf).sort((a, b) => a.createdAt - b.createdAt);
+}
+async function updatePdfNav(){
+  const nav = $('#pdfNav');
+  if (!curNote || (!curNote.pdf && state.mode !== 'view')){ nav.classList.remove('show'); return; }
+  const id = curNote.id;
+  const list = await siblingList();
+  if (!curNote || curNote.id !== id) return;
+  const i = list.findIndex(n => n.id === id);
+  if (i < 0 || list.length < 2 && !curNote.pdf){ nav.classList.remove('show'); return; }
+  $('#pdfPage').textContent = `${i + 1} / ${list.length}`;
+  $('#pdfPrev').disabled = i <= 0; $('#pdfNext').disabled = i >= list.length - 1;
+  $('#pdfPrev').title = curNote.pdf ? '이전 쪽' : '이전 노트';
+  $('#pdfNext').title = curNote.pdf ? '다음 쪽' : '다음 노트';
+  nav.classList.add('show');
+}
+let navBusy = false;
+async function gotoSibling(delta, notify){
+  if (navBusy || !curNote) return;
+  navBusy = true;
+  try {
+    const list = await siblingList();
+    const i = list.findIndex(n => n.id === curNote.id);
+    const t = list[i + delta];
+    if (t) await openNote(t.id);
+    else if (notify) toast(delta > 0 ? '마지막입니다' : '처음입니다', 1200);
+  } finally { navBusy = false; }
+}
+$('#pdfPrev').onclick = () => gotoSibling(-1);
+$('#pdfNext').onclick = () => gotoSibling(1);
+
+// 메뉴, 끌어다 놓기, 붙여넣기
+$('#insImage').onclick = () => { closeMenus(); $('#imageInput').click(); };
+$('#insPdf').onclick = () => { closeMenus(); $('#pdfInput').click(); };
+$('#imageInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f){ setMode('edit', true); insertImageFile(f); } });
+$('#pdfInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPdf(f); });
+function handleFile(f){
+  if (!f) return;
+  if (state.mode === 'view') setMode('edit', true);
+  if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) importPdf(f);
+  else if (f.type.startsWith('image/')) insertImageFile(f);
+  else toast('이미지나 PDF 파일만 넣을 수 있어요');
+}
+stage.addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('drop'); });
+stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
+stage.addEventListener('drop', e => {
+  e.preventDefault(); stage.classList.remove('drop');
+  handleFile(e.dataTransfer && e.dataTransfer.files[0]);
+});
+document.addEventListener('paste', e => {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.kind === 'file');
+  if (item){ e.preventDefault(); handleFile(item.getAsFile()); }
+});
+
+/* ---------- 앱 설치 (PWA) ---------- */
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installEvent = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; });
+window.addEventListener('appinstalled', () => { installEvent = null; toast('ASH Note가 설치되었습니다'); });
+function updateInstallBtn(){
+  $('#installBtn').style.display = isStandalone() ? 'none' : '';
+}
+$('#installBtn').onclick = async () => {
+  closeMenus();
+  if (installEvent){
+    installEvent.prompt();
+    try { await installEvent.userChoice; } catch(_){}
+    installEvent = null;
+    return;
+  }
+  const canSW = 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost');
+  let msg;
+  if (!canSW) msg = '설치는 인터넷 주소(GitHub Pages)로 연 ASH Note에서만 할 수 있어요.\n설치용 주소로 접속한 뒤 다시 눌러 주세요.';
+  else if (isIOS()) msg = '사파리 아래(또는 위)의 공유 버튼 □↑ 을 누른 뒤\n‘홈 화면에 추가’를 고르세요.\n\n홈 화면의 ASH Note 아이콘으로 열면 앱처럼 전체 화면으로 실행되고, 인터넷 없이도 쓸 수 있어요.';
+  else msg = '브라우저 주소창 오른쪽의 설치 아이콘(⊕ 또는 컴퓨터 모양)을 누르거나,\n브라우저 메뉴(⋮)에서 ‘앱 설치’ 또는 ‘홈 화면에 추가’를 고르세요.';
+  await modal({ title:'ASH Note 앱으로 설치', message: msg, okText:'확인' });
+};
+updateInstallBtn();
+
+// 서비스 워커: 오프라인 실행과 자동 업데이트
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !hostApi()){
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      const notify = w => {
+        w.addEventListener('statechange', () => {
+          if (w.state === 'installed' && navigator.serviceWorker.controller){
+            toast('새 버전이 준비되었습니다 · 다시 열면 적용됩니다', 4000);
+            w.postMessage('skipWaiting');
+          }
+        });
+      };
+      if (reg.installing) notify(reg.installing);
+      reg.addEventListener('updatefound', () => reg.installing && notify(reg.installing));
+      setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+    } catch(_){}
+  });
+  // 저장된 노트를 브라우저가 지우지 않도록 요청
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}
+
+/* ---------- 설정 ---------- */
+function saveSettings(){
+  try {
+    localStorage.setItem(SET_KEY, JSON.stringify({
+      tool:state.tool, sizes:state.sizes, colors:state.colors, penOnly:state.penOnly,
+      penOnlyUserSet:state.penOnlyUserSet, bg:state.bg, lastNoteId:state.lastNoteId,
+      mode:state.mode, laser:state.laser
+    }));
+  } catch(_){}
+}
+function loadSettings(){
+  try {
+    const s = JSON.parse(localStorage.getItem(SET_KEY) || 'null');
+    if (!s) return;
+    if (TOOL_DEF[s.tool]) state.tool = s.tool;
+    Object.assign(state.sizes, s.sizes || {});
+    Object.assign(state.colors, s.colors || {});
+    state.penOnly = !!s.penOnly; state.penOnlyUserSet = !!s.penOnlyUserSet;
+    if (s.bg) state.bg = s.bg;
+    state.lastNoteId = s.lastNoteId || null;
+    if (s.mode === 'view' || s.mode === 'edit') state.mode = s.mode;
+    if (typeof s.laser === 'boolean') state.laser = s.laser;
+  } catch(_){}
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && dirty) saveNow(); });
+window.addEventListener('pagehide', () => { if (dirty) saveNow(); });
+
+/* ---------- 시작 ---------- */
+(async () => {
+  loadSettings();
+  resize(); drawBg(); updateUI();
+  await DB.open();
+  if (DB.mode === 'ls') $('#storageNote').textContent = '이 브라우저는 저장 공간이 작습니다. 중요한 노트는 노트 파일로 내보내 두세요.';
+  // 이전 버전(단일 노트) 자료 옮기기
+  try {
+    const old = localStorage.getItem(DOC_KEY);
+    if (old){
+      const o = JSON.parse(old);
+      if (o && Array.isArray(o.strokes) && o.strokes.length){
+        await newNote(null, { name:'이전 노트', bg:o.bg, strokes: compactStrokes(cleanStrokes(o.strokes)), skipLeave:true, quiet:true });
+      }
+      localStorage.removeItem(DOC_KEY);
+    }
+  } catch(_){}
+  if (!curNote){
+    const meta = state.lastNoteId && await DB.get('notes', state.lastNoteId);
+    if (meta) showDoc(meta, await DB.get('docs', meta.id));
+    else await openLatestOrNew(null);
+  }
+  // 시작 화면 닫기
+  setTimeout(() => {
+    const sp = $('#splash'); if (!sp) return;
+    sp.classList.add('hide');
+    setTimeout(() => sp.remove(), 400);
+  }, 450);
+})();
+})();
+</script>
+</body>
+</html>
